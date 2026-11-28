@@ -8,6 +8,11 @@
 //  4. Die Worker-Adresse (https://osint-proxy.<name>.workers.dev) im Globus unter
 //     [ FLUGVERKEHR ] → "Proxy" eintragen.
 // Nur die unten gelisteten Dienste werden weitergeleitet – kein offener Proxy.
+// Zusätzlich: /cam?url=… für Kamerabilder und -streams (siehe camproxy.mjs).
+// Wichtig: Diese Datei importiert camproxy.mjs. Beim Einfügen im Dashboard daher beide
+// Dateien anlegen oder (empfohlen) über wrangler.toml / Workers Builds aus dem Repo deployen.
+
+import { handleCam } from './camproxy.mjs';
 
 const ALLOWED_HOSTS = ['api.adsb.lol', 'api.airplanes.live', 'opendata.adsb.fi', 'opensky-network.org', 'api.adsbdb.com', 'api.planespotters.net'];
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
@@ -16,6 +21,8 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    // Kameras: …/cam?url=… (Bilder, Videos, HLS – nur Hosts aus der Kameraliste)
+    if (url.pathname.endsWith('/cam')) return handleCam(request, { selfBase: `${url.origin}${url.pathname}` });
     if (url.pathname.endsWith('/ping')) return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json', ...CORS } });
     let target;
     try { target = new URL(url.searchParams.get('url')); } catch { return new Response('url fehlt', { status: 400, headers: CORS }); }

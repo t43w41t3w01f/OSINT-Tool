@@ -5,6 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkTarget, UA } from './proxy.mjs';
+import { handleCam } from '../proxy/camproxy.mjs';
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT) || 8080;
@@ -48,8 +49,24 @@ async function proxy(req, res, url) {
   }
 }
 
+/** /proxy/cam?url=… – Kamerabilder und -streams (gleiche Regeln wie im Cloudflare-Worker). */
+async function camProxy(req, res) {
+  const host = req.headers.host || `localhost:${PORT}`;
+  const request = new Request(`http://${host}${req.url}`, { method: req.method, headers: req.headers });
+  try {
+    const r = await handleCam(request, { selfBase: `http://${host}/proxy/cam`, listUrl: process.env.CAMERA_LIST_URL || `http://localhost:${PORT}/data/cameras.json` });
+    res.writeHead(r.status, Object.fromEntries(r.headers));
+    if (r.body) for await (const chunk of r.body) res.write(chunk);
+    res.end();
+  } catch (e) {
+    res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end(`Weiterleitung fehlgeschlagen: ${e.message}`);
+  }
+}
+
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/proxy/cam') return camProxy(req, res);
   if (url.pathname === '/proxy' || url.pathname === '/proxy/ping') return proxy(req, res, url);
   try {
     let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');

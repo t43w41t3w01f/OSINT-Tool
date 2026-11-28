@@ -1,6 +1,15 @@
 // Schwebende Terminal-Fenster mit Livestream-Player.
 /* global Hls */
 import { log } from './log.js';
+import { proxy } from './flights/providers.js';
+
+/** Kamera-URL über die eigene Weiterleitung (Cloudflare-Worker oder lokaler Server), falls vorhanden. */
+export function camProxy(url) {
+  if (!proxy.base || !url) return null;
+  return `${proxy.base.replace(/\/+$/, '')}/cam?url=${encodeURIComponent(url)}`;
+}
+// http-Bilder werden auf einer https-Seite blockiert → direkt über die Weiterleitung laden
+const needsProxy = (url) => location.protocol === 'https:' && /^http:\/\//i.test(url);
 
 const MAX_WINDOWS = 6;
 const wins = new Map(); // cam.id → Fensterobjekt
@@ -168,13 +177,27 @@ function playImage(w, url, refreshSec, overlay = '') {
   img.alt = w.cam.name;
   img.referrerPolicy = 'no-referrer';
   let loaded = false;
+  let src = needsProxy(url) && camProxy(url) ? camProxy(url) : url;
+  let viaProxy = src !== url;
   img.onload = () => {
     if (!loaded) { w.stage.innerHTML = overlay; w.stage.prepend(img); loaded = true; }
-    setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle ${refreshSec}s`);
+    setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle ${refreshSec}s${viaProxy ? ' · über Worker' : ''}`);
   };
-  img.onerror = () => { if (!loaded) fail(w, 'Bild nicht erreichbar (Kamera offline oder blockiert).'); };
-  img.src = bust(url);
-  w.timers.push(setInterval(() => (img.src = bust(url)), Math.max(2, refreshSec) * 1000));
+  img.onerror = () => {
+    if (loaded) return;
+    // Zweiter Versuch über die Weiterleitung (z. B. bei Referer-Sperre oder http-Bild)
+    if (!viaProxy && camProxy(url)) {
+      viaProxy = true;
+      src = camProxy(url);
+      img.src = bust(src);
+      return;
+    }
+    fail(w, needsProxy(url) && !proxy.base
+      ? 'Bild nur über http erreichbar – auf der https-Seite blockiert. Mit Worker-Weiterleitung ginge es.'
+      : 'Bild nicht erreichbar (Kamera offline oder blockiert).');
+  };
+  img.src = bust(src);
+  w.timers.push(setInterval(() => (img.src = bust(src)), Math.max(2, refreshSec) * 1000));
 }
 
 async function playSingapore(w, cam, overlay) {
@@ -202,16 +225,18 @@ async function playSingapore(w, cam, overlay) {
 function playMp4(w, cam, overlay) {
   const v = document.createElement('video');
   Object.assign(v, { autoplay: true, muted: true, loop: true, playsInline: true, controls: true });
-  v.src = bust(cam.url);
-  v.onloadeddata = () => setStatus(w, `VIDEO ${new Date().toLocaleTimeString('de-DE')}`);
+  let src = needsProxy(cam.url) && camProxy(cam.url) ? camProxy(cam.url) : cam.url;
+  v.src = bust(src);
+  v.onloadeddata = () => setStatus(w, `VIDEO ${new Date().toLocaleTimeString('de-DE')}${src !== cam.url ? ' · über Worker' : ''}`);
   v.onerror = () => {
+    if (src === cam.url && camProxy(cam.url)) { src = camProxy(cam.url); v.src = bust(src); return; }
     if (cam.still) { w.stage.innerHTML = ''; playImage(w, cam.still, cam.refresh || 60, overlay); }
     else fail(w, 'Video nicht abspielbar.');
   };
   w.stage.innerHTML = overlay;
   w.stage.prepend(v);
   // Clips werden beim Betreiber regelmäßig erneuert
-  w.timers.push(setInterval(() => { v.src = bust(cam.url); v.play().catch(() => {}); }, (cam.refresh || 60) * 1000));
+  w.timers.push(setInterval(() => { v.src = bust(src); v.play().catch(() => {}); }, (cam.refresh || 60) * 1000));
 }
 
 function playHls(w, cam, overlay) {
@@ -224,19 +249,33 @@ function playHls(w, cam, overlay) {
     if (cam.still) { w.stage.innerHTML = ''; playImage(w, cam.still, 60, '<div class="rec" style="color:#ffcc00">◉ STANDBILD</div>'); }
     else fail(w, 'Livestream lässt sich nicht einbetten.');
   };
-  v.onplaying = () => setStatus(w, 'LIVESTREAM');
-  if (window.Hls && Hls.isSupported()) {
-    const hls = new Hls({ lowLatencyMode: true, maxBufferLength: 10 });
-    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) { hls.destroy(); fallback(d.details); } });
-    hls.loadSource(cam.url);
-    hls.attachMedia(v);
-    w.cleanup.push(() => hls.destroy());
-  } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
-    v.src = cam.url;
-    v.onerror = () => fallback('native');
-  } else {
-    fallback('kein HLS-Support');
-  }
+  let viaProxy = false;
+  v.onplaying = () => setStatus(w, viaProxy ? 'LIVESTREAM · über Worker' : 'LIVESTREAM');
+  // Erst direkt versuchen; blockiert der Betreiber (CORS/http), über die Weiterleitung erneut
+  const start = (url) => {
+    if (window.Hls && Hls.isSupported()) {
+      const hls = new Hls({ lowLatencyMode: true, maxBufferLength: 10 });
+      hls.on(Hls.Events.ERROR, (_e, d) => {
+        if (!d.fatal) return;
+        hls.destroy();
+        if (!viaProxy && camProxy(cam.url)) { viaProxy = true; log('Stream direkt blockiert – versuche über Worker'); start(camProxy(cam.url)); }
+        else fallback(d.details);
+      });
+      hls.loadSource(url);
+      hls.attachMedia(v);
+      w.cleanup.push(() => hls.destroy());
+    } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+      v.src = url;
+      v.onerror = () => {
+        if (!viaProxy && camProxy(cam.url)) { viaProxy = true; start(camProxy(cam.url)); }
+        else fallback('native');
+      };
+    } else {
+      fallback('kein HLS-Support');
+    }
+  };
+  if (needsProxy(cam.url) && camProxy(cam.url)) { viaProxy = true; start(camProxy(cam.url)); }
+  else start(cam.url);
   v.play().catch(() => {});
 }
 

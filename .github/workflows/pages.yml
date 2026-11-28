@@ -59,6 +59,17 @@ jobs:
           kill %1 || true
           if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}" node scripts/check-apis.mjs; fi
       - run: npm run build
+      - name: Kamera-Weiterleitung prüfen (echte Kameras)
+        if: github.event_name != 'schedule'
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          TEST_PROXY: ${{ github.event.inputs.proxy_url }}
+        run: |
+          node scripts/serve.mjs & sleep 2
+          CAM_PROXY_BASE=http://localhost:8080/proxy node scripts/check-camproxy.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+          kill %1 || true
+          if [ -n "$TEST_PROXY" ]; then CAM_PROXY_BASE="${TEST_PROXY%/}" node scripts/check-camproxy.mjs | tee -a "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
