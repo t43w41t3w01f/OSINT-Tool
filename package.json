@@ -1,0 +1,20 @@
+{
+  "name": "osint-globus",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OSINT-Globus: öffentliche Live-Kameras, Flüge und Schiffe auf einem 3D-Globus",
+  "type": "module",
+  "scripts": {
+    "update": "node scripts/update-cameras.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/build.mjs && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "cesium": "1.147.0",
+    "hls.js": "1.7.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

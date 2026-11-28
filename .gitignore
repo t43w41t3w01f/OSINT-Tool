@@ -1,0 +1,4 @@
+node_modules/
+dist/
+data/cameras.json
+.DS_Store

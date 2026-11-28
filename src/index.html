@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OSINT//GLOBUS</title>
+  <meta name="description" content="Öffentliche Live-Kameras, Flüge und Schiffe auf einem 3D-Globus">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='none' stroke='%2300ff66' stroke-width='2'/%3E%3Cpath d='M3 16h26M16 3c-6 7-6 19 0 26M16 3c6 7 6 19 0 26' fill='none' stroke='%2300ff66' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="lib/cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="css/style.css">
+  <script>window.CESIUM_BASE_URL = 'lib/cesium/';</script>
+  <script src="lib/cesium/Cesium.js"></script>
+  <script src="lib/hls.min.js"></script>
+</head>
+<body>
+  <!-- Bootscreen mit Matrix-Regen -->
+  <div id="boot">
+    <canvas id="rain"></canvas>
+    <pre id="boot-log"></pre>
+  </div>
+
+  <div id="globe"></div>
+  <div id="scanlines" aria-hidden="true"></div>
+
+  <!-- Kopfzeile -->
+  <header id="topbar">
+    <div class="brand">◢ OSINT<span class="blink">//</span>GLOBUS <span class="ver">v0.1</span></div>
+    <div class="stat"><span class="k">ZIEL</span> <span id="cursor-pos">--.----° --.----°</span></div>
+    <div class="stat"><span class="k">HÖHE</span> <span id="cam-alt">----</span></div>
+    <div class="stat"><span class="k">UTC</span> <span id="clock">--:--:--</span></div>
+  </header>
+
+  <!-- Linkes Panel: Ebenen und Filter -->
+  <aside id="panel" class="term">
+    <div class="term-title">[ EBENEN ]<button id="panel-toggle" class="icon-btn" title="Panel ein-/ausklappen">_</button></div>
+    <div id="panel-body">
+      <div id="layer-list"></div>
+
+      <div class="term-title sub">[ QUELLEN ]</div>
+      <div id="source-list"></div>
+      <div class="muted small" id="data-age"></div>
+
+      <div class="term-title sub">[ SUCHE ]</div>
+      <input id="search" type="text" placeholder="&gt; Ort oder Kamera..." autocomplete="off" spellcheck="false">
+      <ul id="search-results"></ul>
+
+      <div class="term-title sub">[ ANSICHT ]</div>
+      <div class="row">
+        <button class="btn" data-imagery="satellite">SATELLIT</button>
+        <button class="btn" data-imagery="dark">DUNKEL</button>
+      </div>
+      <label class="check"><input type="checkbox" id="opt-labels" checked> Grenzen &amp; Orte</label>
+      <label class="check"><input type="checkbox" id="opt-matrix"> Matrix-Filter</label>
+      <label class="check"><input type="checkbox" id="opt-rotate"> Auto-Rotation</label>
+      <div class="row">
+        <button class="btn" id="btn-home">⌂ GLOBUS</button>
+        <button class="btn" id="btn-locate">◎ MEIN ORT</button>
+      </div>
+
+      <div class="term-title sub">[ EIGENE KAMERA ]</div>
+      <button class="btn wide" id="btn-add-cam">+ HINZUFÜGEN</button>
+    </div>
+  </aside>
+
+  <!-- Hover-Tooltip -->
+  <div id="tooltip" class="term hidden"></div>
+
+  <!-- Fenster-Container für Livestreams und Infos -->
+  <div id="windows"></div>
+
+  <!-- Log-Terminal -->
+  <footer id="log" class="term">
+    <div class="term-title">[ SYSTEMPROTOKOLL ]<button id="log-toggle" class="icon-btn" title="Protokoll ein-/ausklappen">_</button></div>
+    <div id="log-lines"></div>
+  </footer>
+
+  <!-- Dialog: eigene Kamera -->
+  <dialog id="dlg-add" class="term">
+    <form method="dialog" id="form-add">
+      <div class="term-title">[ EIGENE KAMERA HINZUFÜGEN ]</div>
+      <p class="muted small">Nur offiziell öffentliche Kameras (z.&nbsp;B. YouTube-Livestreams, Tourismus-Webcams). Wird lokal in diesem Browser gespeichert. Tipp: zuerst auf dem Globus an die Position klicken, dann werden die Koordinaten übernommen.</p>
+      <label>Name<input name="name" required></label>
+      <label>URL (YouTube, .m3u8, .mp4, Bild oder Webseite)<input name="url" required></label>
+      <div class="row">
+        <label>Breite<input name="lat" type="number" step="any" required></label>
+        <label>Länge<input name="lon" type="number" step="any" required></label>
+      </div>
+      <div class="row">
+        <button class="btn" value="cancel" formnovalidate>ABBRECHEN</button>
+        <button class="btn primary" value="ok">SPEICHERN</button>
+      </div>
+      <button type="button" class="btn wide" id="btn-export">EIGENE KAMERAS ALS JSON KOPIEREN</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

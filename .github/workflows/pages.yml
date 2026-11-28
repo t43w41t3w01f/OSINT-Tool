@@ -1,0 +1,61 @@
+name: Kameras aktualisieren & Seite veröffentlichen
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 */6 * * *'   # alle 6 Stunden neue Kameraliste
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Kameras aus offenen Datenquellen laden
+        env:
+          FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/cameras.json
+        run: npm run update
+      - name: Zusammenfassung
+        run: |
+          node -e '
+            const d = require("./data/cameras.json");
+            const rows = Object.entries(d.sources).map(([k, s]) => `| ${s.label || k} | ${s.status} | ${s.count} | ${s.error || ""} |`);
+            console.log(["### Kameras: " + d.count, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: cameras-json
+          path: data/cameras.json
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
