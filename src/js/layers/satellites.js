@@ -58,19 +58,56 @@ export class SatelliteLayer extends Layer {
 
   async load(url = 'data/satellites.json') {
     if (!window.satellite) { log('satellite.js nicht geladen – Satelliten-Ebene aus', 'err'); return; }
+    let data = null;
     try {
       const res = await fetch(`${url}?_=${Date.now()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
+      data = await res.json();
+    } catch (e) {
+      log(`Satellitendaten der Seite nicht ladbar: ${e.message}`, 'warn');
+    }
+    // Leer oder älter als 3 Tage → direkt bei CelesTrak holen (erlaubt Browser-Abrufe)
+    const stale = !data?.sats?.length || !data.generated || Date.now() - Date.parse(data.generated) > 3 * 864e5;
+    if (stale) {
+      try {
+        data = await this._fromCelestrak();
+        log('Satellitenbahnen direkt von CelesTrak geladen.');
+      } catch (e) {
+        log(`CelesTrak direkt nicht erreichbar: ${e.message}`, 'err');
+      }
+    }
+    if (data?.sats?.length) {
       this.generated = data.generated;
       this.status = data.status;
       this._build(data);
       log(`${this.sats.length.toLocaleString('de-DE')} Satelliten geladen (CelesTrak, Stand ${data.generated ? new Date(data.generated).toLocaleString('de-DE') : '—'})`, data.status === 'ok' ? 'info' : 'warn');
-    } catch (e) {
-      log(`Satellitendaten nicht ladbar: ${e.message}`, 'err');
     }
     clearTimeout(this._reload);
     this._reload = setTimeout(() => this.load(url), 3 * 3600 * 1000);
+  }
+
+  /** Ersatzweg: Bahndaten aller aktiven Satelliten direkt von CelesTrak, Einordnung über den Namen. */
+  async _fromCelestrak() {
+    const r = await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json');
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const list = await r.json();
+    if (!Array.isArray(list) || !list.length) throw new Error('leere Antwort');
+    const FIELDS = ['EPOCH', 'MEAN_MOTION', 'ECCENTRICITY', 'INCLINATION', 'RA_OF_ASC_NODE', 'ARG_OF_PERICENTER', 'MEAN_ANOMALY', 'BSTAR', 'MEAN_MOTION_DOT', 'MEAN_MOTION_DDOT'];
+    const cat = (n) => {
+      if (/^(ISS \(|CSS \(|TIANHE|WENTIAN|MENGTIAN)/.test(n)) return 'station';
+      if (/^(NAVSTAR|GPS |GSAT0|GALILEO|COSMOS 2[45]\d\d \(GLONASS|GLONASS|BEIDOU|QZS|IRNSS)/.test(n)) return 'gnss';
+      if (/^(NOAA |GOES|METEOSAT|METOP|HIMAWARI|FENGYUN|FY-|ELEKTRO|METEOR|DMSP|INSAT-3D|GK-2A)/.test(n)) return 'weather';
+      if (/^STARLINK/.test(n)) return 'starlink';
+      if (/^ONEWEB/.test(n)) return 'oneweb';
+      if (/^(HST|HUBBLE|SWIFT|FERMI|TESS|NUSTAR|CHANDRA|AQUA|TERRA|LANDSAT|SENTINEL|ICESAT|GRACE|JASON|SMAP|CALIPSO)/.test(n)) return 'science';
+      return 'other';
+    };
+    return {
+      generated: new Date().toISOString(),
+      status: 'ok',
+      fields: FIELDS,
+      sats: list.map((o) => [o.OBJECT_NAME, o.NORAD_CAT_ID, o.OBJECT_ID, cat(o.OBJECT_NAME), ...FIELDS.map((f) => (f === 'EPOCH' ? o[f] : Number(o[f])))]),
+    };
   }
 
   _build(data) {
