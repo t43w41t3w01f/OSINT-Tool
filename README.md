@@ -6,7 +6,7 @@ Frei dreh- und zoombar bis auf Straßenebene, komplett kostenlos und ohne eigene
 | Ebene | Status |
 |---|---|
 | 📷 Öffentliche Kameras | ✅ Meilenstein 1 |
-| ✈️ Flugzeuge in Echtzeit | ⏳ als Nächstes |
+| ✈️ Flugzeuge in Echtzeit + Flughäfen | ✅ Meilenstein 2 |
 | 🚢 Schiffe in Echtzeit | ⏳ danach |
 
 ## Benutzen
@@ -27,7 +27,10 @@ Von Hand: `npm install`, `npm run update` (Kameras laden), `npm start`.
 - **Linke Maustaste ziehen:** Globus drehen · **Mausrad:** zoomen · **Rechte Maustaste / Strg + ziehen:** neigen
 - **Kamera-Symbol anklicken:** öffnet ein Fenster mit dem Livestream (mehrere gleichzeitig, verschiebbar, Größe änderbar)
 - Farben: 🔴 Live-Video · 🟢 Live-Bild (lädt automatisch neu) · dunkelgrün = nur extern · 🔵 eigene Kamera
-- **Suche:** Kameraname tippen, oder Ort eingeben und Enter drücken
+- **Flugzeug anklicken:** Infofenster mit Route (Start → Ziel, Fortschritt, Restzeit), Typ, Kennzeichen, Halter, Registrierungsland, Höhe, Steigrate, Geschwindigkeit, Squawk und Foto. *Verfolgen* hängt die Kamera an das Flugzeug.
+- Flugzeugfarbe = Flughöhe (Legende im Panel) · 🟡 Militär · 🔴 Notfall-Squawk (wird zusätzlich im Protokoll gemeldet) · grau = am Boden
+- **Flughafen-Symbol anklicken:** Infos und alle Flugzeuge im Umkreis von 60 km, auf Knopfdruck mit An-/Abflug-Kennzeichnung
+- **Suche:** Kameraname, Rufzeichen (z. B. `DLH400`), Kennzeichen, Flughafen (Name/IATA/ICAO) tippen, oder Ort eingeben und Enter drücken. *„Flug weltweit suchen“* findet ein Flugzeug auch außerhalb des Sichtbereichs
 - **Quellen** im Panel anklicken blendet sie ein/aus. Punktfarbe: grün = aktuell, gelb = Update fehlgeschlagen (alter Stand), rot = keine Daten
 - **Eigene Kamera:** auf den Globus klicken (Position wird übernommen), dann *+ Hinzufügen* und YouTube-, HLS-, MP4- oder Bild-Link eintragen
 
@@ -47,6 +50,24 @@ Nur offiziell öffentliche Kameras von Behörden und Betreibern, keine ungesiche
 
 Manche Betreiber erlauben kein Einbetten. Dann zeigt das Fenster ein Standbild oder einen Button *Extern öffnen*.
 
+## Flugdaten
+
+Alle Abfragen laufen direkt aus dem Browser an kostenlose Community-Netze, ohne Schlüssel und ohne eigenen Server.
+
+| Dienst | Wofür |
+|---|---|
+| [adsb.lol](https://adsb.lol) (ODbL), [airplanes.live](https://airplanes.live), [adsb.fi](https://adsb.fi) | Positionen im Sichtbereich, Militärflüge, Suche. Werden reihum genutzt, fällt einer aus, übernehmen die anderen |
+| [OpenSky Network](https://opensky-network.org) (anonym) | ganze Welt in der Globus-Ansicht, alle 5 Minuten (Limit ca. 400 Credits/Tag je IP) |
+| [adsbdb.com](https://www.adsbdb.com), adsb.lol Routen | Start-/Zielflughafen, Airline, Halter (Angaben ohne Gewähr) |
+| [planespotters.net](https://www.planespotters.net) | Fotos (mit Fotograf und Link) |
+| [OurAirports](https://ourairports.com) (Public Domain) | 3.289 Flughäfen (`npm run update:airports`) |
+
+**Ladestrategie:** Herangezoomt wird nur der sichtbare Ausschnitt in Kacheln à 250 NM abgefragt (Mitte zuerst, alle 4 bis 15 s).
+In der Globus-Ansicht kommt die ganze Welt von OpenSky. Ist OpenSky nicht erreichbar, werden reihum 48 große Luftverkehrs-Drehkreuze abgefragt.
+Zwischen zwei Meldungen fliegen die Flugzeuge per Koppelnavigation (Kurs + Geschwindigkeit) flüssig weiter.
+Der Status jedes Dienstes steht im Panel unter *Flugverkehr* (grün = ok, rot = Fehler, Mauszeiger zeigt die Meldung).
+`npm run check:apis` bzw. der Workflow prüft, ob alle Dienste erreichbar sind und Browser-Zugriffe (CORS) erlauben.
+
 ## Automatische Aktualisierung
 
 GitHub Actions (`.github/workflows/pages.yml`) lädt **alle 6 Stunden** die Kameralisten neu und veröffentlicht die Seite.
@@ -61,9 +82,12 @@ Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen �
 src/            Oberfläche (HTML/CSS/JS, keine Build-Tools nötig)
   js/globe.js       3D-Globus (CesiumJS, Esri-Satellitenbilder, ohne Token)
   js/layers/        Datenebenen; base.js enthält MovingLayer für Flugzeuge/Schiffe
+  js/layers/flights.js   Flugzeug-Ebene mit Abruf-Planer (Sichtbereich → Kacheln → Anbieter)
+  js/layers/airports.js  Flughäfen
+  js/flights/       Anbieter (providers.js), Zusatzinfos (lookup.js), Infofenster (window.js)
   js/player.js      Fenster und Stream-Player (Bild, MP4, HLS, YouTube)
-scripts/        update-cameras.mjs (Datenquellen), build.mjs, serve.mjs
-data/           curated.json (eigene Einträge); cameras.json wird erzeugt
+scripts/        update-cameras.mjs, update-airports.mjs, check-apis.mjs, build.mjs, serve.mjs
+data/           curated.json (eigene Einträge), airports.json; cameras.json wird erzeugt
 ```
 
 `dist/` ist eine rein statische Seite. Sie lässt sich später ohne Umbau mit Tauri oder Electron als Desktop-Programm (.exe) verpacken.
@@ -72,3 +96,4 @@ data/           curated.json (eigene Einträge); cameras.json wird erzeugt
 
 Kartenbilder © Esri, Maxar, Earthstar Geographics · © OpenStreetMap-Mitwirkende, © CARTO · Globus: [CesiumJS](https://cesium.com/platform/cesiumjs/) (Apache 2.0).
 Kameradaten gehören den jeweiligen Betreibern (siehe Tabelle oben).
+Flugdaten: adsb.lol (ODbL), airplanes.live, adsb.fi, OpenSky Network, adsbdb.com, Fotos © jeweilige Fotografen via planespotters.net, Flughäfen: OurAirports (Public Domain).
