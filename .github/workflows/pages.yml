@@ -58,6 +58,13 @@ jobs:
           PROXY_BASE=http://localhost:8080/proxy node scripts/check-apis.mjs
           kill %1 || true
           if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}/proxy" node scripts/check-apis.mjs; fi
+      - name: Flugdaten-Schnappschuss testen
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          node scripts/update-flights.mjs /tmp/flights.json --opensky
+          node -e 'const d=require("/tmp/flights.json");console.log(`### Flugdaten-Schnappschuss: ${d.count} Flugzeuge (${(require("fs").statSync("/tmp/flights.json").size/1e6).toFixed(2)} MB)\n\n\`\`\`\n${JSON.stringify(d.sources,null,1)}\n\`\`\``)' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - name: Kamera-Weiterleitung prüfen (echte Kameras)
         if: github.event_name != 'schedule'

@@ -11,7 +11,7 @@
 import { MovingLayer, distance } from './base.js';
 import { vehicleIcon } from '../icons.js';
 import { log } from '../log.js';
-import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list, proxy, detectProxy } from '../flights/providers.js';
+import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list, proxy, detectProxy, HUBS, SNAPSHOT, fromSnapshot } from '../flights/providers.js';
 import { findAircraft } from '../flights/lookup.js';
 import { openFlightWindow } from '../flights/window.js';
 
@@ -23,15 +23,9 @@ const OPENSKY_MIN = 120e3;
 const MIL_EVERY = 60e3;
 const SELECTED_EVERY = 3e3;
 const MAX_INFLIGHT = 2;
+const SNAPSHOT_EVERY = 60e3;     // ms – GitHub-Schnappschuss neu laden
+const SNAPSHOT_TTL = 900;       // s – so lange bleibt ein Flugzeug ohne neue Meldung stehen
 
-const HUBS = [
-  [50.0, 8.6], [51.5, -0.4], [48.9, 2.5], [52.3, 4.8], [40.5, -3.6], [41.8, 12.3], [41.2, 28.8], [55.8, 37.5], [47.4, 8.6],
-  [59.6, 17.9], [52.2, 21.0], [37.9, 23.9], [25.2, 55.4], [25.3, 51.6], [28.6, 77.1], [19.1, 72.9], [1.4, 103.9], [13.7, 100.7],
-  [22.3, 114.0], [31.2, 121.6], [40.1, 116.6], [35.6, 139.8], [37.5, 126.8], [-33.9, 151.2], [-37.7, 144.8], [-26.1, 28.2],
-  [30.1, 31.4], [6.5, 3.3], [-1.3, 36.9], [40.7, -73.8], [41.9, -87.8], [33.6, -84.4], [32.9, -97.0], [39.8, -104.7],
-  [34.0, -118.4], [37.6, -122.4], [47.4, -122.3], [25.8, -80.3], [43.7, -79.6], [45.5, -73.7], [19.4, -99.1], [-23.4, -46.5],
-  [4.7, -74.1], [-34.8, -58.5], [-12.0, -77.1], [21.3, -157.9], [61.2, -150.0], [64.1, -21.9],
-];
 
 const ALT_STOPS = [ // Höhe (ft) → Farbe
   [0, '#7dff9a'], [5000, '#00ff66'], [15000, '#00e0b0'], [25000, '#33e0ff'], [35000, '#7aa8ff'], [45000, '#c38bff'],
@@ -82,6 +76,9 @@ export class FlightLayer extends MovingLayer {
     this.ready = false;
     detectProxy().then((p) => {
       this.ready = true;
+      // Ohne Weiterleitung sperrt der Browser die Live-Dienste (CORS) → GitHub-Schnappschuss nutzen
+      this.snapshot = !p.base;
+      if (this.snapshot) log('Flugdaten: kein Live-Zugriff aus dem Browser – nutze GitHub-Schnappschuss (einige Minuten verzögert, lokal mit start.cmd live)');
       const how = { local: 'über den lokalen Server', custom: `über eigenen Proxy ${p.base}` }[p.kind];
       if (how) log(`Flugdaten-Weiterleitung aktiv (${how})`);
       else if (p.kind === 'custom-failed') log('Eingetragener Proxy antwortet nicht – versuche Direktzugriff', 'warn');
@@ -207,6 +204,10 @@ export class FlightLayer extends MovingLayer {
     if (!this.visible || document.hidden || !this.ready) return;
     const now = performance.now();
     if (now - (this._lastPlan || 0) > 1500) { this._lastPlan = now; this._planView(); }
+    if (this.snapshot) {
+      if (now - (this.last.snapshot ?? -Infinity) > SNAPSHOT_EVERY) { this.last.snapshot = now; this._loadSnapshot(); }
+      return;
+    }
 
     // 1) ausgewähltes Flugzeug
     if (this.selectedId && now - this.last.selected > SELECTED_EVERY && this._launch((p) => p.hex(this.selectedId), 25, 'sel')) {
@@ -278,6 +279,23 @@ export class FlightLayer extends MovingLayer {
     }
   }
 
+  /** Lädt den von GitHub Actions erzeugten Schnappschuss (raw.githubusercontent.com, CORS erlaubt). */
+  async _loadSnapshot() {
+    try {
+      const d = await track('snapshot', () => getJSON(SNAPSHOT.url(), { timeout: 30000 }));
+      if (!Array.isArray(d.ac) || !Array.isArray(d.fields)) throw new Error('unbekanntes Format');
+      const nowS = Date.now() / 1000;
+      const items = d.ac.map((r) => fromSnapshot(r, d.fields, nowS));
+      const first = !this.snapshotInfo;
+      this.snapshotInfo = { t: d.t, generated: d.generated, count: d.count, sources: d.sources };
+      this._ingest(items, SNAPSHOT_TTL, 'snapshot');
+      if (first) log(`GitHub-Schnappschuss: ${items.filter(Boolean).length.toLocaleString('de-DE')} Flugzeuge, Stand vor ${Math.max(0, Math.round((nowS - d.t) / 60))} min`);
+    } catch (e) {
+      // Fehlschlag: in einer Minute wieder versuchen (track sperrt nach Fehlern ohnehin exponentiell)
+      if (!this._snapWarned) { this._snapWarned = true; log(`GitHub-Schnappschuss nicht ladbar (${e.message})`, 'warn'); }
+    }
+  }
+
   /** Einmaliger Hinweis, wenn der Browser die Dienste sperrt und keine Weiterleitung da ist. */
   _hint(e) {
     if (this._hinted || proxy.base || !/CORS/.test(e.message)) return;
@@ -323,6 +341,14 @@ export class FlightLayer extends MovingLayer {
 
   /** Weltweite Suche bei den Anbietern (auch außerhalb des Sichtbereichs). */
   async find(q) {
+    if (this.snapshot) {
+      // Ohne Live-Zugriff: nur im geladenen Schnappschuss suchen
+      const it = this.search(q, 1)[0];
+      if (!it) { log(`Kein Flugzeug „${q}“ im Schnappschuss gefunden`, 'warn'); return null; }
+      this.select(it.id);
+      this.centerOn(it.id);
+      return it;
+    }
     log(`Suche Flugzeug weltweit: ${q}`);
     const found = await findAircraft(q, READSB, fromReadsb, list);
     if (!found.length) { log(`Kein Flugzeug „${q}“ in der Luft gefunden`, 'warn'); return null; }

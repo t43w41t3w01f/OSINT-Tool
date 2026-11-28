@@ -84,7 +84,8 @@ adsb.lol, adsb.fi, airplanes.live und OpenSky liefern Daten, erlauben aber keine
 
 - **Lokal (`start.cmd` / `npm start`)**: eingebaut in `scripts/serve.mjs`, nichts zu tun. Panel zeigt *DATENWEG: lokaler Server ✓*.
 - **Cloudflare (mit dem Repo verbunden)**: `wrangler.toml` baut Seite + Weiterleitung als *einen* Worker. Die Worker-Adresse ist dann die komplette App, Flugdaten laufen automatisch.
-- **GitHub Pages**: einmalig einen kostenlosen Cloudflare-Worker anlegen (Anleitung oben in `proxy/cloudflare-worker.js`, ca. 5 Minuten, 100.000 Anfragen/Tag frei) und dessen Adresse im Panel unter *FLUGVERKEHR → Proxy-URL* eintragen. Ohne Worker bleiben in der Web-Version nur Routen und Fotos verfügbar, keine Positionen.
+- **GitHub Pages (Standard)**: Die Seite lädt einen **Schnappschuss**, den GitHub Actions (`.github/workflows/flights.yml`) sammelt: OpenSky (ganze Welt, höchstens alle 15 min) plus Militär und 48 Drehkreuze über adsb.lol und adsb.fi. Das Ergebnis liegt als einzelne Datei `flights.json` auf dem Zweig `flight-data` (wird jedes Mal ersetzt, `main` bleibt sauber) und kommt über raw.githubusercontent.com in den Browser. Nichts einzurichten. **Nachteil:** Daten sind einige Minuten alt (GitHub startet geplante Läufe oft verspätet, raw.githubusercontent.com puffert bis zu 5 min); dazwischen werden Positionen bis zu 15 min per Kurs und Geschwindigkeit fortgeschrieben. Die Suche findet nur Flugzeuge im Schnappschuss. Panel zeigt *DATENWEG: GitHub Actions ✓* und den Stand.
+- **GitHub Pages mit eigenem Worker (optional, live)**: kostenlosen Cloudflare-Worker anlegen (Anleitung in `proxy/cloudflare-worker.js`) und dessen Adresse im Panel unter *FLUGVERKEHR → Proxy-URL* eintragen. Achtung: adsb.fi und airplanes.live sperren Cloudflare-Adressen, adsb.lol drosselt.
 
 Die Weiterleitung leitet nur an die freigegebenen Flugdaten-Dienste weiter (kein offener Proxy).
 
@@ -99,6 +100,8 @@ Der Status jedes Dienstes steht im Panel unter *Flugverkehr* (grün = ok, rot = 
 GitHub Actions (`.github/workflows/pages.yml`) lädt **alle 6 Stunden** die Kameralisten neu und veröffentlicht die Seite.
 Fällt eine Quelle aus, bleibt ihr letzter Stand erhalten. Im geöffneten Tool wird die Liste alle 30 Minuten neu geladen.
 Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen → Run workflow*.
+
+Der Flugdaten-Schnappschuss (`flights.yml`) läuft **alle 5 Minuten** (sammelt pro Lauf viermal im Abstand von 75 s) und lässt sich unter *Actions → Flugdaten-Schnappschuss → Run workflow* auch von Hand starten.
 
 **Einmalig nötig:** *Settings → Pages → Build and deployment → Source: GitHub Actions*.
 

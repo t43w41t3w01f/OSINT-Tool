@@ -71,6 +71,7 @@ function renderSources(cams) {
 
 function renderFlightPanel(fl) {
   const box = $('#flight-status');
+  if (fl.snapshot) return renderSnapshotPanel(fl, box);
   const mode = fl.mode === 'global'
     ? 'GLOBUS · weltweit (OpenSky) + Drehkreuze'
     : `REGIONAL · ${fl.tiles.length} Kachel${fl.tiles.length === 1 ? '' : 'n'} · Radius ${Math.round(fl.view?.radiusKm || 0).toLocaleString('de-DE')} km`;
@@ -85,6 +86,27 @@ function renderFlightPanel(fl) {
     row.children[1].textContent = s.label;
     row.onclick = () => window.open(s.home, '_blank', 'noopener');
     row.dataset.id = id;
+    box.append(row);
+  }
+}
+
+/** Web-Version ohne Live-Zugriff: Stand und Quellen des GitHub-Schnappschusses anzeigen. */
+function renderSnapshotPanel(fl, box) {
+  const info = fl.snapshotInfo;
+  const st = flightStatus.snapshot;
+  const age = info ? Math.max(0, Math.round((Date.now() / 1000 - info.t) / 60)) : null;
+  const stand = info ? `Stand ${new Date(info.t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} (vor ${age} min)` : st.error ? `nicht ladbar: ${st.error}` : 'wird geladen …';
+  box.innerHTML = `<div class="small muted">MODUS: <b class="hl">SCHNAPPSCHUSS · weltweit, ${info ? info.count.toLocaleString('de-DE') + ' Flugzeuge' : '…'}</b></div>`
+    + `<div class="small muted">DATENWEG: <b class="hl">GitHub Actions ✓</b></div>`
+    + `<div class="small muted">${stand}. Positionen werden bis zu 15 min fortgeschrieben. Live: lokal mit start.cmd.</div>`;
+  const labels = { opensky: 'OpenSky Network', adsblol: 'adsb.lol', adsbfi: 'adsb.fi' };
+  for (const [id, s] of Object.entries(info?.sources || {})) {
+    const row = document.createElement('div');
+    row.className = 'source';
+    const ok = s.ok === true || s.ok > 0;
+    row.title = s.error ? `Letzter Fehler: ${s.error}` : '';
+    row.innerHTML = `<span class="dot ${ok ? 'ok' : 'error'}"></span><span></span><span class="muted">${s.count != null ? s.count.toLocaleString('de-DE') : `${s.ok}/${s.ok + s.fail}`}</span>`;
+    row.children[1].textContent = labels[id] || id;
     box.append(row);
   }
 }

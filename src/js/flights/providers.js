@@ -35,13 +35,51 @@ export const READSB = [
   },
 ];
 
+/** Große Luftverkehrs-Drehkreuze [lat, lon] – Ersatz, wenn keine Weltabfrage möglich ist. */
+export const HUBS = [
+  [50.0, 8.6], [51.5, -0.4], [48.9, 2.5], [52.3, 4.8], [40.5, -3.6], [41.8, 12.3], [41.2, 28.8], [55.8, 37.5], [47.4, 8.6],
+  [59.6, 17.9], [52.2, 21.0], [37.9, 23.9], [25.2, 55.4], [25.3, 51.6], [28.6, 77.1], [19.1, 72.9], [1.4, 103.9], [13.7, 100.7],
+  [22.3, 114.0], [31.2, 121.6], [40.1, 116.6], [35.6, 139.8], [37.5, 126.8], [-33.9, 151.2], [-37.7, 144.8], [-26.1, 28.2],
+  [30.1, 31.4], [6.5, 3.3], [-1.3, 36.9], [40.7, -73.8], [41.9, -87.8], [33.6, -84.4], [32.9, -97.0], [39.8, -104.7],
+  [34.0, -118.4], [37.6, -122.4], [47.4, -122.3], [25.8, -80.3], [43.7, -79.6], [45.5, -73.7], [19.4, -99.1], [-23.4, -46.5],
+  [4.7, -74.1], [-34.8, -58.5], [-12.0, -77.1], [21.3, -157.9], [61.2, -150.0], [64.1, -21.9],
+];
+
 export const OPENSKY = {
   id: 'opensky', label: 'OpenSky Network', home: 'https://opensky-network.org',
   all: () => 'https://opensky-network.org/api/states/all?extended=1',
 };
 
+/**
+ * Schnappschuss für die Web-Version: GitHub Actions (.github/workflows/flights.yml) sammelt alle paar
+ * Minuten OpenSky + adsb.lol + adsb.fi und legt das Ergebnis auf den Zweig "flight-data".
+ * raw.githubusercontent.com erlaubt CORS – also ohne Server oder Proxy abrufbar, nur mit Verzögerung.
+ */
+export const SNAPSHOT = {
+  id: 'snapshot', label: 'GitHub-Schnappschuss', home: 'https://github.com/t43w41t3w01f/OSINT-Tool/tree/flight-data',
+  url: () => `https://raw.githubusercontent.com/t43w41t3w01f/OSINT-Tool/flight-data/flights.json?t=${Math.floor(Date.now() / 60000)}`,
+};
+
+/** Zeile aus flights.json (fields + ac) → internes Format. */
+export function fromSnapshot(row, fields, nowS = Date.now() / 1000) {
+  const a = {};
+  fields.forEach((f, i) => { if (row[i] !== null && row[i] !== undefined) a[f] = row[i]; });
+  if (!a.hex || !Number.isFinite(a.lat) || !Number.isFinite(a.lon)) return null;
+  const ground = a.ground === 1;
+  const altFt = ground ? 0 : a.altFt ?? null;
+  return {
+    id: a.hex, hex: a.hex, cs: a.cs, reg: a.reg, type: a.type,
+    lat: a.lat, lon: a.lon, altFt, ground, alt: Math.max(0, (altFt || 0) * FT),
+    gsKt: a.gsKt, speed: Number.isFinite(a.gsKt) ? a.gsKt * KT : 0,
+    heading: a.heading, vr: a.vr, squawk: a.squawk, cat: a.cat, mil: a.mil === 1,
+    emergency: a.emergency, country: a.country,
+    age: Math.max(0, nowS - (a.fix || nowS)),
+    src: a.src,
+  };
+}
+
 /** Laufzeitstatus je Anbieter (fürs Panel). */
-export const status = Object.fromEntries([...READSB, OPENSKY].map((p) => [p.id, {
+export const status = Object.fromEntries([...READSB, OPENSKY, SNAPSHOT].map((p) => [p.id, {
   label: p.label, home: p.home, state: 'idle', ok: 0, fail: 0, last: null, error: '', blockedUntil: 0, nextFree: 0,
 }]));
 
