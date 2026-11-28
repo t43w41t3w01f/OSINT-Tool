@@ -1,4 +1,5 @@
 node_modules/
-dist/
+dist/*
+!dist/.gitkeep
 data/cameras.json
 .DS_Store
