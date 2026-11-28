@@ -38,8 +38,9 @@ jobs:
           node -e '
             const d = require("./data/cameras.json");
             const rows = Object.entries(d.sources).map(([k, s]) => `| ${s.label || k} | ${s.status} | ${s.count} | ${s.error || ""} |`);
-            const types = {}; d.cameras.forEach((c) => (types[c.type] = (types[c.type] || 0) + 1));
-            console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
+            const types = {}, cc = {}; d.cameras.forEach((c) => { types[c.type] = (types[c.type] || 0) + 1; cc[c.country || "?"] = (cc[c.country || "?"] || 0) + 1; });
+            const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ":" + v).join(" ");
+            console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "Länder: " + top, "", "Im Bereich Deutschland (grob): " + d.cameras.filter((c) => c.lat > 47.2 && c.lat < 55.1 && c.lon > 5.8 && c.lon < 15.1).length, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
           ' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

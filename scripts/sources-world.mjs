@@ -254,25 +254,6 @@ export const WORLD_SOURCES = {
       .filter((c) => isHttp(c.url) && validCoord(c.lat, c.lon));
   },
 
-  /** Russland: Stadtkameras Krasnojarsk (cam.krk.ru, CC BY-SA, HLS) */
-  async krasnoyarsk() {
-    const html = await getText('https://cam.krk.ru/', { 'User-Agent': 'Mozilla/5.0 (compatible; osint-globus)' });
-    const m = html.match(/rootScope\s*=\s*(\{"cameras":.*?\});/s);
-    if (!m) throw new Error('Kameraliste nicht gefunden');
-    const json = m[1].replace(/(["']?flutoken["']?)\s*:\s*''/g, '"flutoken": ""');
-    const d = JSON.parse(json);
-    return (d.cameras || [])
-      .filter((c) => validCoord(num(c.latitude), num(c.longitude)))
-      .map((c) => ({
-        id: `krk-${c.id}`,
-        name: c.title || `Krasnojarsk ${c.id}`,
-        lat: num(c.latitude), lon: num(c.longitude), country: 'RU',
-        type: 'hls', url: `https://fluserver.orionnet.online/cam${c.id}/index.m3u8`,
-        still: `https://cam.krk.ru/api/v1/web/preview_images/${c.id}?flutoken=`,
-        page: `https://cam.krk.ru/camera/${c.id}`, refresh: 60,
-      }));
-  },
-
   /** Japan: Weathernews Live-Kameras */
   async weathernews() {
     const d = await getJson('https://weathernews.jp/onebox/livecam/api/livecam/geojson');
@@ -305,6 +286,5 @@ export const WORLD_META = {
   nsw: { label: 'Australien · Live Traffic NSW', license: 'Transport for NSW' },
   usgs: { label: 'USA · USGS Flusskameras', license: 'USGS (gemeinfrei)' },
   mesonet: { label: 'USA · Iowa Mesonet', license: 'Iowa Environmental Mesonet' },
-  krasnoyarsk: { label: 'Russland · Krasnojarsk', license: 'cam.krk.ru (CC BY-SA)' },
   weathernews: { label: 'Japan · Weathernews', license: 'Weathernews Inc.' },
 };

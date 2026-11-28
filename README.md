@@ -53,7 +53,6 @@ Nur offiziell öffentliche Kameras von Behörden und Betreibern, keine ungesiche
 | Vegagerðin | Island | Straßenkameras |
 | Live Traffic NSW | Australien | Verkehrskameras |
 | USGS HIVIS, Iowa Mesonet | USA | Fluss- und Wetterkameras |
-| cam.krk.ru | Krasnojarsk, Russland | Stadtkameras (HLS) |
 | Weathernews | Japan | Live-Kameras |
 | `data/curated.json` | weltweit | eigene, kuratierte Einträge (z. B. YouTube-Livestreams) |
 
