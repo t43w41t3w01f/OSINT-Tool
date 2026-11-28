@@ -57,7 +57,11 @@ jobs:
           node scripts/serve.mjs & sleep 2
           PROXY_BASE=http://localhost:8080/proxy node scripts/check-apis.mjs
           kill %1 || true
+<<<<<<< HEAD
           if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}" node scripts/check-apis.mjs; fi
+=======
+          if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}/proxy" node scripts/check-apis.mjs; fi
+>>>>>>> origin/main
       - run: npm run build
       - name: Kamera-Weiterleitung prüfen (echte Kameras)
         if: github.event_name != 'schedule'

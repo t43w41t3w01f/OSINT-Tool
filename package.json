@@ -2,7 +2,7 @@
   "name": "osint-globus",
   "version": "0.1.0",
   "private": true,
-  "description": "OSINT-Globus: öffentliche Live-Kameras, Flüge und Schiffe auf einem 3D-Globus",
+  "description": "OSINT-Globus: öffentliche Live-Kameras und Flüge auf einem 3D-Globus",
   "type": "module",
   "scripts": {
     "update": "node scripts/update-cameras.mjs",

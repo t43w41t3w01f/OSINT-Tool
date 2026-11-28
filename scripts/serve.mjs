@@ -5,7 +5,10 @@ import { readFile, stat } from 'node:fs/promises';
 import { dirname, join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkTarget, UA } from './proxy.mjs';
+<<<<<<< HEAD
 import { handleCam } from '../proxy/camproxy.mjs';
+=======
+>>>>>>> origin/main
 
 const DIST = join(dirname(fileURLToPath(import.meta.url)), '..', 'dist');
 const PORT = Number(process.env.PORT) || 8080;
@@ -49,6 +52,7 @@ async function proxy(req, res, url) {
   }
 }
 
+<<<<<<< HEAD
 /** /proxy/cam?url=… – Kamerabilder und -streams (gleiche Regeln wie im Cloudflare-Worker). */
 async function camProxy(req, res) {
   const host = req.headers.host || `localhost:${PORT}`;
@@ -67,6 +71,10 @@ async function camProxy(req, res) {
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/proxy/cam') return camProxy(req, res);
+=======
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+>>>>>>> origin/main
   if (url.pathname === '/proxy' || url.pathname === '/proxy/ping') return proxy(req, res, url);
   try {
     let p = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
