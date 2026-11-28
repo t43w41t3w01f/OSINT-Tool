@@ -196,7 +196,7 @@ const SOURCES = {
 
   /** Ontario (Kanada): 511ON Verkehrskameras */
   async ontario511() {
-    const data = await getJson('https://511on.ca/api/v2/get/cameras');
+    const data = await getJson('https://511on.ca/api/v2/get/cameras?format=json&lang=en');
     const out = [];
     for (const c of data || []) {
       const lat = num(c.Latitude), lon = num(c.Longitude);

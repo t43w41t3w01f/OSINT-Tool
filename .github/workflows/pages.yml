@@ -36,7 +36,8 @@ jobs:
           node -e '
             const d = require("./data/cameras.json");
             const rows = Object.entries(d.sources).map(([k, s]) => `| ${s.label || k} | ${s.status} | ${s.count} | ${s.error || ""} |`);
-            console.log(["### Kameras: " + d.count, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
+            const types = {}; d.cameras.forEach((c) => (types[c.type] = (types[c.type] || 0) + 1));
+            console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types), "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
           ' >> "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
