@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Prüft die Kamera-Weiterleitung gegen echte Kameras (im Workflow).
 // Erwartet einen laufenden Server (npm run serve) und eine erzeugte data/cameras.json.
-// CAM_PROXY_BASE: Basis der Route, z. B. http://localhost:8080/proxy oder https://<worker>.workers.dev
+// CAM_PROXY_BASE: Basis der Route, z. B. http://localhost:8080/proxy
 import { readFile } from 'node:fs/promises';
 
 const BASE = (process.env.CAM_PROXY_BASE || 'http://localhost:8080/proxy').replace(/\/+$/, '');
@@ -53,7 +53,7 @@ for (const [name, cams] of Object.entries(groups)) {
     const [d, p] = await Promise.all([direct(c.url), via(c.url)]);
     total++;
     if (/^2\d\d/.test(p)) ok++;
-    console.log(`- [${c.source}] ${c.name.slice(0, 50)}\n    direkt: ${d}\n    Worker: ${p}`);
+    console.log(`- [${c.source}] ${c.name.slice(0, 50)}\n    direkt: ${d}\n    Weiterleitung: ${p}`);
   }
 }
 console.log(`\nÜber die Weiterleitung erfolgreich: ${ok}/${total}`);

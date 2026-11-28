@@ -108,35 +108,23 @@ export const status = Object.fromEntries([...READSB, OPENSKY, SNAPSHOT].map((p) 
 
 // ------------------------------------------------------------ Weiterleitung (CORS)
 // adsb.lol, adsb.fi, airplanes.live und OpenSky senden keine CORS-Freigabe für fremde Seiten.
-// Lokal (start.cmd / npm start) leitet der mitgelieferte Server weiter, auf GitHub Pages ein
-// optionaler eigener Cloudflare-Worker (proxy/cloudflare-worker.js). Ohne Weiterleitung wird direkt versucht.
+// Lokal (start.cmd / npm start) leitet der mitgelieferte Server weiter. Auf GitHub Pages gibt es keine
+// Weiterleitung, dort kommen die Flugdaten als Schnappschuss aus GitHub Actions.
 const NEEDS_PROXY = ['api.adsb.lol', 'api.airplanes.live', 'opendata.adsb.fi', 'opensky-network.org'];
-export const proxy = { base: null, kind: 'none' }; // kind: none | local | custom
+export const proxy = { base: null, kind: 'none' }; // kind: none | local
 
-const PROXY_KEY = 'osint.proxy';
-export function savedProxy() { try { return localStorage.getItem(PROXY_KEY) || ''; } catch { return ''; } }
-
-/** Ermittelt die Weiterleitung: eigene URL aus den Einstellungen, sonst lokaler Server, sonst keine. */
+/** Ermittelt die Weiterleitung: lokaler Server (start.cmd) oder keine. */
 export async function detectProxy() {
-  const custom = savedProxy().trim().replace(/\/+$/, '');
+  try { localStorage.removeItem('osint.proxy'); } catch { /* alte Einstellung */ }
   const tryPing = async (base) => {
     try {
       const r = await fetch(`${base}/ping`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
       return r.ok && (await r.json()).ok === true;
     } catch { return false; }
   };
-  // Immer unter /proxy ansprechen: Auf einem Worker mit statischen Dateien würde die Wurzel "/" sonst
-  // von index.html beantwortet, bevor der Worker-Code läuft.
-  const customBase = custom ? custom.replace(/\/proxy$/, '') + '/proxy' : '';
-  if (customBase && (await tryPing(customBase))) Object.assign(proxy, { base: customBase, kind: 'custom' });
-  else if (await tryPing(new URL('proxy', location.href).href.replace(/\/$/, ''))) Object.assign(proxy, { base: new URL('proxy', location.href).href, kind: 'local' });
-  else Object.assign(proxy, { base: null, kind: custom ? 'custom-failed' : 'none' });
+  if (await tryPing(new URL('proxy', location.href).href.replace(/\/$/, ''))) Object.assign(proxy, { base: new URL('proxy', location.href).href, kind: 'local' });
+  else Object.assign(proxy, { base: null, kind: 'none' });
   return proxy;
-}
-
-export function setProxy(url) {
-  try { if (url) localStorage.setItem(PROXY_KEY, url); else localStorage.removeItem(PROXY_KEY); } catch { /* egal */ }
-  return detectProxy();
 }
 
 function route(url) {

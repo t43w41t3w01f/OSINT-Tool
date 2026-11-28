@@ -7,6 +7,9 @@ Frei dreh- und zoombar bis auf Straßenebene, komplett kostenlos und ohne eigene
 |---|---|
 | 📷 Öffentliche Kameras | ✅ Meilenstein 1 |
 | ✈️ Flugzeuge in Echtzeit + Flughäfen | ✅ Meilenstein 2 |
+| 🛰 Satelliten und ISS live, ISS-Sicht | ✅ v0.3 |
+| 🌋 Erdbeben (mit betroffener Fläche), Waldbrände, Vulkane, Stürme | ✅ v0.3 |
+| 🌧 Wetterradar, Satellitenbild des Tages, Tag/Nacht | ✅ v0.3 |
 
 ## Benutzen
 
@@ -19,7 +22,7 @@ Frei dreh- und zoombar bis auf Straßenebene, komplett kostenlos und ohne eigene
 3. Windows: `start.cmd` doppelklicken. Linux/macOS: `./start.sh`.
 4. Der Browser öffnet `http://localhost:8080`.
 
-Von Hand: `npm install`, `npm run update` (Kameras laden), `npm start`.
+Von Hand: `npm install`, `npm run update` (Kameras und Satellitenbahnen laden), `npm start`.
 
 ### Bedienung
 
@@ -31,6 +34,12 @@ Von Hand: `npm install`, `npm run update` (Kameras laden), `npm start`.
 - **Flughafen-Symbol anklicken:** Infos und alle Flugzeuge im Umkreis von 60 km, auf Knopfdruck mit An-/Abflug-Kennzeichnung
 - **Suche:** Kameraname, Rufzeichen (z. B. `DLH400`), Kennzeichen, Flughafen (Name/IATA/ICAO) tippen, oder Ort eingeben und Enter drücken. *„Flug weltweit suchen“* findet ein Flugzeug auch außerhalb des Sichtbereichs
 - **Quellen** im Panel anklicken blendet sie ein/aus. Punktfarbe: grün = aktuell, gelb = Update fehlgeschlagen (alter Stand), rot = keine Daten
+- **Kameras filtern:** nach Art (Live-Video, Live-Bild, extern, eigene) und Land. ☆ im Kamerafenster merkt sie als Favorit (gelbes Symbol, Liste im Panel). *Offline-Kameras ausblenden* versteckt Kameras, die bei mehreren automatischen Prüfungen nicht geantwortet haben
+- **Satelliten:** alle aktiven Satelliten bewegen sich in Echtzeit, nach Art einzeln ein-/ausschaltbar (Starlink und OneWeb sind anfangs aus, weil es über 8.000 sind). Anklicken zeigt Höhe, Geschwindigkeit, Bahn und Sichtkreis
+- **ISS:** *⌖ ISS* springt zur Station. *◉ ISS-Sicht* setzt die Kamera an die echte ISS-Position und schaut in Flugrichtung zum Horizont oder senkrecht nach unten (Esc beendet). *NASA-Livestream* öffnet den offiziellen NASA-Kanal, echtes Bild gibt es dort nur, wenn NASA gerade sendet
+- **Naturereignisse:** Erdbeben ab wählbarer Stärke (24 h, 7 oder 30 Tage). Der Kreis zeigt grob, wo das Beben spürbar war. Beim Anklicken werden, falls vorhanden, die gemessenen Erschütterungszonen der USGS-ShakeMap eingezeichnet. Dazu Waldbrände, Vulkane, Stürme mit Zugbahn und weitere Ereignisse von NASA EONET
+- **Wetter & Erde:** Wetterradar, Satellitenbild von gestern (zeigt Wolken) und Tag/Nacht-Grenze, jeweils per Haken und mit Regler für die Deckkraft
+- **Panel-Abschnitte** lassen sich per Klick auf den Titel einklappen
 - **Eigene Kamera:** auf den Globus klicken (Position wird übernommen), dann *+ Hinzufügen* und YouTube-, HLS-, MP4- oder Bild-Link eintragen
 
 ## Kameraquellen
@@ -83,11 +92,9 @@ Alle Abfragen laufen direkt aus dem Browser an kostenlose Community-Netze, ohne 
 adsb.lol, adsb.fi, airplanes.live und OpenSky liefern Daten, erlauben aber keine Abrufe **direkt aus einer fremden Webseite** (geprüft im Workflow, Schritt *Flugdaten-Dienste prüfen*). Deshalb gibt es eine kleine Weiterleitung, die nur diese Dienste abruft:
 
 - **Lokal (`start.cmd` / `npm start`)**: eingebaut in `scripts/serve.mjs`, nichts zu tun. Panel zeigt *DATENWEG: lokaler Server ✓*.
-- **Cloudflare (mit dem Repo verbunden)**: `wrangler.toml` baut Seite + Weiterleitung als *einen* Worker. Die Worker-Adresse ist dann die komplette App, Flugdaten laufen automatisch.
 - **GitHub Pages (Standard)**: Die Seite lädt einen **Schnappschuss**, den GitHub Actions (`.github/workflows/flights.yml`) sammelt: alle 2 Minuten: OpenSky (ganze Welt, höchstens alle 15 min wegen des Limits) plus Militär und 48 Drehkreuze über adsb.lol und adsb.fi. Das Ergebnis liegt als einzelne Datei `flights.json` auf dem Zweig `flight-data` (wird jedes Mal ersetzt, `main` bleibt sauber) und kommt über die GitHub-API in den Browser (60 Abrufe/h je IP frei, unveränderte Antworten zählen nicht; bei Überschreitung Ersatzweg raw.githubusercontent.com mit bis zu 5 min Puffer). Nichts einzurichten. Unten rechts zählt ein Zähler die 120 s bis zum nächsten Schnappschuss herunter. **Nachteil:** Daten sind 1 bis 3 Minuten alt, bei verspäteten GitHub-Läufen auch länger (Zähler wird dann gelb); dazwischen werden Positionen bis zu 15 min per Kurs und Geschwindigkeit fortgeschrieben. Die Suche findet nur Flugzeuge im Schnappschuss. Panel zeigt *DATENWEG: GitHub Actions ✓* und den Stand.
-- **GitHub Pages mit eigenem Worker (optional, live)**: kostenlosen Cloudflare-Worker anlegen (Anleitung in `proxy/cloudflare-worker.js`) und dessen Adresse im Panel unter *FLUGVERKEHR → Proxy-URL* eintragen. Achtung: adsb.fi und airplanes.live sperren Cloudflare-Adressen, adsb.lol drosselt.
 
-Die Weiterleitung leitet nur an die freigegebenen Flugdaten-Dienste weiter (kein offener Proxy).
+Die Weiterleitung leitet nur an die freigegebenen Flugdaten-Dienste weiter (kein offener Proxy). Lokal leitet sie zusätzlich Kamerastreams und -bilder weiter, die der Browser sonst sperrt (`/proxy/cam`, nur Hosts aus der Kameraliste). In der Web-Version öffnen sich solche Kameras im eigenen Fenster.
 
 **Ladestrategie:** Herangezoomt wird nur der sichtbare Ausschnitt in Kacheln à 250 NM abgefragt (Mitte zuerst, alle 4 bis 15 s).
 In der Globus-Ansicht kommt die ganze Welt von OpenSky. Ist OpenSky nicht erreichbar, werden reihum 48 große Luftverkehrs-Drehkreuze abgefragt.
@@ -95,9 +102,20 @@ Zwischen zwei Meldungen fliegen die Flugzeuge per Koppelnavigation (Kurs + Gesch
 Der Status jedes Dienstes steht im Panel unter *Flugverkehr* (grün = ok, rot = Fehler, Mauszeiger zeigt die Meldung).
 `npm run check:apis` bzw. der Workflow prüft, ob alle Dienste erreichbar sind und Browser-Zugriffe (CORS) erlauben.
 
+## Satelliten, Naturereignisse, Wetter
+
+| Dienst | Wofür | Weg |
+|---|---|---|
+| [CelesTrak](https://celestrak.org) | Bahndaten aller aktiven Satelliten | GitHub Actions alle 6 h → `data/satellites.json`, Position rechnet der Browser (SGP4, [satellite.js](https://github.com/shashwatak/satellite-js)) |
+| [USGS](https://earthquake.usgs.gov) | Erdbeben und ShakeMaps | direkt aus dem Browser, alle 5 min |
+| [NASA EONET](https://eonet.gsfc.nasa.gov) | Waldbrände, Vulkane, Stürme, Eis … | direkt aus dem Browser, alle 5 min |
+| [RainViewer](https://www.rainviewer.com/api.html) | Wetterradar | direkt, alle 10 min |
+| [NASA GIBS](https://www.earthdata.nasa.gov/engage/open-data-services-software/earthdata-developer-portal/gibs-api) | Satellitenbild des Vortags (VIIRS) | direkt |
+
 ## Automatische Aktualisierung
 
 GitHub Actions (`.github/workflows/pages.yml`) lädt **alle 6 Stunden** die Kameralisten neu und veröffentlicht die Seite.
+Dabei werden auch die Satellitenbahnen erneuert und ein Teil der Kameras auf Erreichbarkeit geprüft (pro Lauf ca. 4 Minuten, höchstens 4 Abrufe gleichzeitig je Server). Eine Kamera gilt erst als offline, wenn sie zweimal hintereinander 404/unbekannter Server bzw. dreimal anders fehlgeschlagen ist.
 Fällt eine Quelle aus, bleibt ihr letzter Stand erhalten. Im geöffneten Tool wird die Liste alle 30 Minuten neu geladen.
 Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen → Run workflow*.
 
@@ -113,9 +131,12 @@ src/            Oberfläche (HTML/CSS/JS, keine Build-Tools nötig)
   js/layers/        Datenebenen; base.js enthält MovingLayer für bewegte Objekte (Flugzeuge)
   js/layers/flights.js   Flugzeug-Ebene mit Abruf-Planer (Sichtbereich → Kacheln → Anbieter)
   js/layers/airports.js  Flughäfen
+  js/layers/satellites.js  Satelliten und ISS-Sicht
+  js/layers/events.js    Erdbeben und NASA-EONET-Ereignisse
+  js/overlays.js    Wetterradar, Satellitenbild, Tag/Nacht
   js/flights/       Anbieter (providers.js), Zusatzinfos (lookup.js), Infofenster (window.js)
   js/player.js      Fenster und Stream-Player (Bild, MP4, HLS, YouTube)
-scripts/        update-cameras.mjs, update-airports.mjs, check-apis.mjs, build.mjs, serve.mjs
+scripts/        update-cameras.mjs, update-satellites.mjs, update-airports.mjs, check-cameras.mjs, check-apis.mjs, build.mjs, serve.mjs, camproxy.mjs
 data/           curated.json (eigene Einträge), airports.json; cameras.json wird erzeugt
 ```
 
@@ -126,3 +147,4 @@ data/           curated.json (eigene Einträge), airports.json; cameras.json wir
 Kartenbilder © Esri, Maxar, Earthstar Geographics · © OpenStreetMap-Mitwirkende, © CARTO · Globus: [CesiumJS](https://cesium.com/platform/cesiumjs/) (Apache 2.0).
 Kameradaten gehören den jeweiligen Betreibern (siehe Tabelle oben).
 Flugdaten: adsb.lol (ODbL), airplanes.live, adsb.fi, OpenSky Network, adsbdb.com, Fotos © jeweilige Fotografen via planespotters.net, Flughäfen: OurAirports (Public Domain).
+Satellitenbahnen: CelesTrak · Erdbeben: USGS (gemeinfrei) · Ereignisse: NASA EONET · Satellitenbild: NASA GIBS/VIIRS · Wetterradar: RainViewer · Bahnberechnung: satellite.js (MIT).

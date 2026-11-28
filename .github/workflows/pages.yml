@@ -7,11 +7,6 @@ on:
   schedule:
     - cron: '17 */6 * * *'   # alle 6 Stunden neue Kameraliste
   workflow_dispatch:
-    inputs:
-      proxy_url:
-        description: 'Optional: Adresse eines Cloudflare-Workers zum Testen der Flugdaten-Weiterleitung'
-        required: false
-        default: ''
 
 permissions:
   contents: read
@@ -36,8 +31,16 @@ jobs:
         env:
           WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}
           FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/cameras.json
+          FALLBACK_SAT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/satellites.json
         run: npm run update
         timeout-minutes: 15
+      - name: Offline-Kameras prüfen (Teilmenge pro Lauf)
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          FALLBACK_HEALTH_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/camhealth-state.json
+          HEALTH_BUDGET_S: ${{ github.event_name == 'pull_request' && '60' || '240' }}
+        run: node scripts/check-cameras.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Zusammenfassung
         run: |
           node -e '
@@ -47,17 +50,15 @@ jobs:
             const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ":" + v).join(" ");
             console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "Länder: " + top, "", "Im Bereich Deutschland (grob): " + d.cameras.filter((c) => c.lat > 47.2 && c.lat < 55.1 && c.lon > 5.8 && c.lon < 15.1).length, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
           ' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Flugdaten-Dienste prüfen (CORS, Erreichbarkeit)
+      - name: Datendienste prüfen (CORS, Erreichbarkeit)
         continue-on-error: true
         env:
           CHECK_ORIGIN: https://${{ github.repository_owner }}.github.io
-          TEST_PROXY: ${{ github.event.inputs.proxy_url }}
         run: |
           node scripts/check-apis.mjs
           node scripts/serve.mjs & sleep 2
           PROXY_BASE=http://localhost:8080/proxy node scripts/check-apis.mjs
           kill %1 || true
-          if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}/proxy" node scripts/check-apis.mjs; fi
       - name: Flugdaten-Schnappschuss testen
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -70,13 +71,10 @@ jobs:
         if: github.event_name != 'schedule'
         continue-on-error: true
         timeout-minutes: 8
-        env:
-          TEST_PROXY: ${{ github.event.inputs.proxy_url }}
         run: |
           node scripts/serve.mjs & sleep 2
           CAM_PROXY_BASE=http://localhost:8080/proxy node scripts/check-camproxy.mjs | tee -a "$GITHUB_STEP_SUMMARY"
           kill %1 || true
-          if [ -n "$TEST_PROXY" ]; then CAM_PROXY_BASE="${TEST_PROXY%/}/proxy" node scripts/check-camproxy.mjs | tee -a "$GITHUB_STEP_SUMMARY"; fi
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:

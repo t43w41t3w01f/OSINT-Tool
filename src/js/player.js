@@ -3,7 +3,7 @@
 import { log } from './log.js';
 import { proxy } from './flights/providers.js';
 
-/** Kamera-URL über die eigene Weiterleitung (Cloudflare-Worker oder lokaler Server), falls vorhanden. */
+/** Kamera-URL über die Weiterleitung des lokalen Servers (start.cmd), falls vorhanden. */
 export function camProxy(url) {
   if (!proxy.base || !url) return null;
   return `${proxy.base.replace(/\/+$/, '')}/cam?url=${encodeURIComponent(url)}`;
@@ -81,6 +81,7 @@ function createWindow(cam, layer) {
     <div class="term-title">
       <span class="t">▶ ${esc(cam.name)}</span>
       <span class="btns">
+        ${layer.toggleFav ? `<button class="icon-btn fav" data-a="fav" title="Als Favorit merken">${layer.isFav(cam) ? '★' : '☆'}</button>` : ''}
         <button class="icon-btn" data-a="fly" title="Zum Standort fliegen">◎</button>
         <button class="icon-btn" data-a="pop" title="Im eigenen Fenster öffnen">⧉</button>
         <button class="icon-btn" data-a="ext" title="Im neuen Tab öffnen">↗</button>
@@ -116,6 +117,9 @@ function createWindow(cam, layer) {
   el.querySelector('[data-a=ext]').onclick = () => window.open(page, '_blank', 'noopener');
   el.querySelector('[data-a=pop]').onclick = () => openPopup(cam.type === 'link' ? cam.url : page, cam.id);
   el.querySelector('[data-a=fly]').onclick = () => layer.globe.flyTo(cam.lon, cam.lat, 1200);
+  const fav = el.querySelector('[data-a=fav]');
+  if (fav) fav.onclick = () => { layer.toggleFav(cam); fav.textContent = layer.isFav(cam) ? '★' : '☆'; fav.classList.toggle('on', layer.isFav(cam)); };
+  if (fav && layer.isFav(cam)) fav.classList.add('on');
   const del = el.querySelector('[data-a=del]');
   if (del) del.onclick = () => { w.close(); layer.removeUserCam(cam.id); };
   makeDraggable(el, el.querySelector('.term-title'));
@@ -181,7 +185,7 @@ function playImage(w, url, refreshSec, overlay = '') {
   let viaProxy = src !== url;
   img.onload = () => {
     if (!loaded) { w.stage.innerHTML = overlay; w.stage.prepend(img); loaded = true; }
-    setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle ${refreshSec}s${viaProxy ? ' · über Worker' : ''}`);
+    setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle ${refreshSec}s${viaProxy ? ' · über Weiterleitung' : ''}`);
   };
   img.onerror = () => {
     if (loaded) return;
@@ -193,7 +197,7 @@ function playImage(w, url, refreshSec, overlay = '') {
       return;
     }
     fail(w, needsProxy(url) && !proxy.base
-      ? 'Bild nur über http erreichbar – auf der https-Seite blockiert. Mit Worker-Weiterleitung ginge es.'
+      ? 'Bild nur über http erreichbar – auf der https-Seite blockiert. Lokal per start.cmd geht es.'
       : 'Bild nicht erreichbar (Kamera offline oder blockiert).');
   };
   img.src = bust(src);
@@ -227,7 +231,7 @@ function playMp4(w, cam, overlay) {
   Object.assign(v, { autoplay: true, muted: true, loop: true, playsInline: true, controls: true });
   let src = needsProxy(cam.url) && camProxy(cam.url) ? camProxy(cam.url) : cam.url;
   v.src = bust(src);
-  v.onloadeddata = () => setStatus(w, `VIDEO ${new Date().toLocaleTimeString('de-DE')}${src !== cam.url ? ' · über Worker' : ''}`);
+  v.onloadeddata = () => setStatus(w, `VIDEO ${new Date().toLocaleTimeString('de-DE')}${src !== cam.url ? ' · über Weiterleitung' : ''}`);
   v.onerror = () => {
     if (src === cam.url && camProxy(cam.url)) { src = camProxy(cam.url); v.src = bust(src); return; }
     if (cam.still) { w.stage.innerHTML = ''; playImage(w, cam.still, cam.refresh || 60, overlay); }
@@ -250,7 +254,7 @@ function playHls(w, cam, overlay) {
     else fail(w, 'Livestream lässt sich nicht einbetten.');
   };
   let viaProxy = false;
-  v.onplaying = () => setStatus(w, viaProxy ? 'LIVESTREAM · über Worker' : 'LIVESTREAM');
+  v.onplaying = () => setStatus(w, viaProxy ? 'LIVESTREAM · über Weiterleitung' : 'LIVESTREAM');
   // Erst direkt versuchen; blockiert der Betreiber (CORS/http), über die Weiterleitung erneut
   const start = (url) => {
     if (window.Hls && Hls.isSupported()) {
@@ -258,7 +262,7 @@ function playHls(w, cam, overlay) {
       hls.on(Hls.Events.ERROR, (_e, d) => {
         if (!d.fatal) return;
         hls.destroy();
-        if (!viaProxy && camProxy(cam.url)) { viaProxy = true; log('Stream direkt blockiert – versuche über Worker'); start(camProxy(cam.url)); }
+        if (!viaProxy && camProxy(cam.url)) { viaProxy = true; log('Stream direkt blockiert – versuche über Weiterleitung'); start(camProxy(cam.url)); }
         else fallback(d.details);
       });
       hls.loadSource(url);

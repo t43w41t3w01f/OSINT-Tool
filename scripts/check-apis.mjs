@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prüft die freien Flugdaten-Dienste so, wie der Browser sie nutzt (inkl. CORS-Freigabe für GitHub Pages).
+// Prüft die freien Flugdaten- und Erddaten-Dienste so, wie der Browser sie nutzt (inkl. CORS-Freigabe für GitHub Pages).
 // Läuft im GitHub-Workflow und schreibt eine Tabelle in die Zusammenfassung. Schlägt nie fehl.
 import { appendFile } from 'node:fs/promises';
 
@@ -20,6 +20,22 @@ const CHECKS = [
   ['planespotters – Foto', 'GET', 'https://api.planespotters.net/pub/photos/hex/3C6444'],
   ['adsb.lol – Routen (POST)', 'POST', 'https://api.adsb.lol/api/0/routeset', { planes: [{ callsign: 'DLH400', lat: 50.03, lng: 8.57 }] }],
 ];
+// Erddaten (Satelliten, Naturereignisse, Wetter) – nur direkt, die laufen nie über die Weiterleitung
+const y = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+const EARTH = [
+  ['USGS – Erdbeben (Woche)', 'GET', 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'],
+  ['NASA EONET – Ereignisse', 'GET', 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=45'],
+  ['RainViewer – Radar-Index', 'GET', 'https://api.rainviewer.com/public/weather-maps.json'],
+  ...['VIIRS_NOAA20', 'VIIRS_NOAA21', 'VIIRS_SNPP', 'MODIS_Aqua', 'MODIS_Terra'].map((l) =>
+    [`NASA GIBS – ${l}`, 'GET', `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}_CorrectedReflectance_TrueColor/default/${y}/GoogleMapsCompatible_Level9/2/1/2.jpg`]),
+  ['CelesTrak – Raumstationen', 'GET', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json'],
+];
+if (!PROXY) CHECKS.push(...EARTH);
+try {
+  const rv = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
+  const f = rv.radar?.past?.at(-1);
+  if (f && !PROXY) CHECKS.push(['RainViewer – Radar-Kachel', 'GET', `${rv.host}${f.path}/256/3/4/2/2/1_1.png`]);
+} catch { /* steht dann in der Tabelle */ }
 
 const rows = [];
 for (const [name, method, url, body] of CHECKS) {
@@ -36,16 +52,18 @@ for (const [name, method, url, body] of CHECKS) {
     });
     r.status = res.status;
     r.cors = res.headers.get('access-control-allow-origin') || 'FEHLT';
+    const ctype = res.headers.get('content-type') || '';
+    if (/^image\//.test(ctype)) { r.info = `${ctype} ${(await res.arrayBuffer()).byteLength} B`; throw null; }
     const text = await res.text();
     try {
       const j = JSON.parse(text);
-      const n = (j.ac || j.aircraft || j.states || j.photos || (Array.isArray(j) ? j : null))?.length;
+      const n = (j.ac || j.aircraft || j.states || j.photos || j.features || j.events || j.radar?.past || (Array.isArray(j) ? j : null))?.length;
       r.info = `${n ?? ''} ${Object.keys(Array.isArray(j) ? j[0] || {} : j).slice(0, 6).join(',')}`.trim();
     } catch { r.info = text.slice(0, 60).replace(/\s+/g, ' '); }
     const rl = ['x-rate-limit-remaining', 'x-ratelimit-remaining'].map((h) => res.headers.get(h)).find(Boolean);
     if (rl) r.info += ` · Rest-Limit ${rl}`;
   } catch (e) {
-    r.info = e.message;
+    if (e) r.info = e.message;
   }
   r.ms = Date.now() - t0;
   rows.push(r);
@@ -54,7 +72,7 @@ for (const [name, method, url, body] of CHECKS) {
 }
 
 const md = [
-  `### Flugdaten-Dienste ${PROXY ? `über Weiterleitung ${PROXY.includes('localhost') ? '(serve.mjs)' : '(Worker)'}` : `direkt (Origin ${ORIGIN})`}`, '',
+  `### Datendienste ${PROXY ? 'über Weiterleitung (serve.mjs)' : `direkt (Origin ${ORIGIN})`}`, '',
   '| Dienst | HTTP | CORS | Preflight | ms | Info |', '|---|---|---|---|---|---|',
   ...rows.map((r) => `| ${r.name} | ${r.status} | ${r.cors} | ${r.preflight} | ${r.ms} | ${String(r.info).replace(/\|/g, '/')} |`),
 ].join('\n');

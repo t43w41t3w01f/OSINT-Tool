@@ -208,9 +208,6 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
 .info-win ul.near li { display: flex; gap: 6px; align-items: baseline; font-size: 12px; padding: 2px 0; border-bottom: 1px solid rgba(0, 61, 24, 0.6); cursor: pointer; }
 .info-win ul.near li:hover { background: rgba(0, 255, 102, 0.08); }
 .info-win ul.near li .r { margin-left: auto; white-space: nowrap; font-size: 11px; }
-.proxy-row input { font-size: 11px; padding: 3px 5px; }
-.proxy-row { margin: 4px 0 6px; }
-.proxy-row .btn { flex: 0 0 auto; padding: 2px 8px; }
 
 /* ---------- Zähler Flugdaten-Schnappschuss ---------- */
 #fl-clock { position: fixed; right: 10px; bottom: 10px; z-index: 10; padding: 4px 8px 6px; font-size: 11px; min-width: 170px; text-align: right; }
@@ -221,4 +218,43 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
 #fl-clock .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--g); box-shadow: 0 0 4px var(--g-glow); }
 #fl-clock.late .val, #fl-clock.late .lbl { color: var(--amber); }
 #fl-clock.late .bar i { background: var(--amber); }
-@media (max-width: 760px) { #fl-clock { bottom: auto; top: 36px; } }
+/* Mobil: unten rechts lassen (Protokoll ist dort ausgeblendet), nie über dem Panel */
+@media (max-width: 760px) and (min-width: 701px) { #fl-clock { bottom: 150px; } }
+@media (max-width: 700px) { #fl-clock { bottom: calc(10px + env(safe-area-inset-bottom)); min-width: 0; } }
+
+/* ---------- Einklappbare Abschnitte ---------- */
+.term-title.sub[data-sec] { cursor: pointer; user-select: none; }
+.term-title.sub[data-sec]::after { content: '▾'; font-weight: normal; color: var(--g-dim); }
+.term-title.sub[data-sec].shut::after { content: '▸'; }
+.term-title.sub[data-sec]:hover { color: #fff; }
+.sec.shut { display: none; }
+.term-title.sub.mini { font-size: 11px; padding-top: 8px; }
+
+/* ---------- Kategorien mit Haken ---------- */
+label.check.cat { display: grid; grid-template-columns: 16px 16px 1fr auto; gap: 6px; font-size: 12px; margin: 2px 0; }
+label.check.cat .sw { display: inline-block; width: 10px; height: 10px; border-radius: 50%; justify-self: center; box-shadow: 0 0 5px currentColor; }
+label.check.cat .cnt { font-size: 11px; }
+.ico.sm { width: 16px; height: 16px; }
+select {
+  font: inherit; font-size: 12px; color: var(--g); background: #000; border: 1px solid var(--g-dim); padding: 3px 4px; max-width: 100%;
+}
+select.wide { width: 100%; margin: 4px 0; }
+.row.small label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--g-dim); }
+.ovl { margin: 2px 0 6px; }
+.ovl input[type=range] { width: 100%; accent-color: var(--g); margin: 0 0 2px; }
+.ovl .inf:empty { display: none; }
+.mini-list { list-style: none; margin: 2px 0 0; padding: 0; max-height: 140px; overflow-y: auto; }
+.mini-list li { font-size: 12px; padding: 2px 4px; cursor: pointer; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-list li:hover { background: rgba(255, 204, 0, 0.1); }
+.icon-btn.fav.on { color: #000; text-shadow: 0 0 4px #fff; }
+.info-win b.hl { font-size: 16px; color: var(--red); text-shadow: 0 0 6px var(--red); }
+
+/* ---------- ISS-Sicht ---------- */
+#iss-hud {
+  position: fixed; left: 50%; top: 44px; transform: translateX(-50%); z-index: 20;
+  display: flex; gap: 8px; align-items: center; padding: 6px 10px; font-size: 12px; white-space: nowrap;
+}
+#iss-hud b { color: #fff; font-weight: normal; }
+body.iss-view #panel, body.iss-view #log, body.iss-view #fl-clock { opacity: 0.25; transition: opacity 0.4s; }
+body.iss-view #panel:hover, body.iss-view #log:hover { opacity: 1; }
+@media (max-width: 700px) { #iss-hud { top: auto; bottom: 50px; font-size: 11px; } }
