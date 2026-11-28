@@ -1,7 +1,6 @@
 // Einstiegspunkt: Bootsequenz, Globus, Ebenen und Bedienfeld.
 import { Globe } from './globe.js';
 import { CameraLayer } from './layers/cameras.js';
-import { ComingSoonLayer } from './layers/placeholder.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
 import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy } from './flights/providers.js';
@@ -247,7 +246,7 @@ function startClock() {
   const cams = new CameraLayer();
   const flights = new FlightLayer();
   const airports = new AirportLayer(flights);
-  const layers = [cams, flights, airports, new ComingSoonLayer('ships', 'SCHIFFE', 'ship')];
+  const layers = [cams, flights, airports];
   layers.forEach((l) => globe.addLayer(l));
   Object.assign(window.osint, { flights, airports });
   const refresh = () => { renderLayers(layers); renderSources(cams); renderFlightPanel(flights); };
