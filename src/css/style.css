@@ -164,3 +164,50 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
   #log { display: none; }
   .win { width: calc(100vw - 16px) !important; left: 8px !important; }
 }
+
+/* ---------- Flugverkehr (Panel) ---------- */
+#flight-status .hl { color: var(--g); font-weight: normal; }
+#flight-status { margin-bottom: 4px; }
+#fl-legend { margin-top: 6px; }
+#fl-legend .grad { height: 6px; border: 1px solid var(--g-dark); }
+#fl-legend .ticks { display: flex; justify-content: space-between; margin: 1px 0 3px; }
+
+/* ---------- Info-Fenster (Flugzeug, Flughafen) ---------- */
+.info-win { min-height: 0; resize: none; max-height: calc(100vh - 60px); }
+.info-win .info-body { overflow-y: auto; padding: 0 0 8px; }
+.info-win .ph { position: relative; background: #000; min-height: 60px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid var(--g-dark); }
+.info-win .ph img { display: block; width: 100%; max-height: 210px; object-fit: cover; filter: saturate(0.85); }
+.info-win .ph.none { min-height: 34px; }
+.info-win .ph .msg { padding: 10px; }
+.info-win .ph .credit { position: absolute; right: 4px; bottom: 3px; font-size: 10px; background: rgba(0,0,0,0.7); padding: 0 4px; color: var(--g-dim); }
+.info-win .route { padding: 8px 10px; border-bottom: 1px solid var(--g-dark); }
+.info-win .route .leg { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-bottom: 4px; }
+.info-win .route .ap { display: flex; flex-direction: column; font-size: 11px; max-width: 110px; }
+.info-win .route .ap b { font-size: 20px; letter-spacing: 2px; text-shadow: 0 0 8px var(--g-glow); }
+.info-win .route .ap:last-child { text-align: right; }
+.info-win .route .mid { text-align: center; }
+.info-win .route .bar { position: relative; height: 4px; background: var(--g-dark); margin: 6px 0 4px; }
+.info-win .route .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--cyan); box-shadow: 0 0 6px var(--cyan); transition: width 0.8s; }
+.info-win .route .src { font-size: 10px; }
+.info-win .grid { padding: 6px 10px 0; }
+.info-win .grid.live { border-bottom: 1px dashed var(--g-dark); padding-bottom: 6px; }
+.info-win .kv { display: grid; grid-template-columns: 92px 1fr; gap: 8px; font-size: 12px; padding: 1px 0; }
+.info-win .kv span { color: var(--g-dim); }
+.info-win .kv b { font-weight: normal; word-break: break-word; }
+.info-win .kv.warn b { color: var(--red); }
+.info-win i.alarm, .info-win i.mil, .info-win i.arr, .info-win i.dep { font-style: normal; font-size: 10px; padding: 0 4px; margin-right: 4px; }
+.info-win i.alarm { background: var(--red); color: #000; animation: blink 1s steps(1) infinite; }
+.info-win i.mil { background: var(--amber); color: #000; }
+.info-win i.arr { color: var(--cyan); border: 1px solid var(--cyan); }
+.info-win i.dep { color: var(--amber); border: 1px solid var(--amber); }
+.info-win .btnrow { padding: 4px 10px 0; }
+.info-win .links { padding: 6px 10px 0; color: var(--g-dim); line-height: 1.6; }
+.info-win .links a { color: var(--g); }
+.info-win .term-title.sub { margin: 6px 10px 4px; }
+.info-win ul.near { list-style: none; margin: 0; padding: 0 10px; max-height: 260px; overflow-y: auto; }
+.info-win ul.near li { display: flex; gap: 6px; align-items: baseline; font-size: 12px; padding: 2px 0; border-bottom: 1px solid rgba(0, 61, 24, 0.6); cursor: pointer; }
+.info-win ul.near li:hover { background: rgba(0, 255, 102, 0.08); }
+.info-win ul.near li .r { margin-left: auto; white-space: nowrap; font-size: 11px; }
+.proxy-row input { font-size: 11px; padding: 3px 5px; }
+.proxy-row { margin: 4px 0 6px; }
+.proxy-row .btn { flex: 0 0 auto; padding: 2px 8px; }

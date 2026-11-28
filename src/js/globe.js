@@ -147,6 +147,11 @@ export class Globe {
     const picked = this.viewer.scene.pick(position);
     const id = picked?.id;
     if (id && id.__layer) return id;
+    // Ersatz für bewegte Objekte (Flugzeuge), die das GPU-Picking nicht immer trifft
+    for (let i = this.layers.length - 1; i >= 0; i--) {
+      const hit = this.layers[i].nearest?.(position);
+      if (hit) return hit;
+    }
     return null;
   }
 
