@@ -3,7 +3,7 @@ import { Globe } from './globe.js';
 import { CameraLayer } from './layers/cameras.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
-import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy } from './flights/providers.js';
+import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy, SNAPSHOT } from './flights/providers.js';
 import { uiIcon, COLORS } from './icons.js';
 import { log } from './log.js';
 import { startRain } from './rain.js';
@@ -71,6 +71,7 @@ function renderSources(cams) {
 
 function renderFlightPanel(fl) {
   const box = $('#flight-status');
+  if (fl.snapshot) return renderSnapshotPanel(fl, box);
   const mode = fl.mode === 'global'
     ? 'GLOBUS · weltweit (OpenSky) + Drehkreuze'
     : `REGIONAL · ${fl.tiles.length} Kachel${fl.tiles.length === 1 ? '' : 'n'} · Radius ${Math.round(fl.view?.radiusKm || 0).toLocaleString('de-DE')} km`;
@@ -87,6 +88,52 @@ function renderFlightPanel(fl) {
     row.dataset.id = id;
     box.append(row);
   }
+}
+
+/** Web-Version ohne Live-Zugriff: Stand und Quellen des GitHub-Schnappschusses anzeigen. */
+function renderSnapshotPanel(fl, box) {
+  const info = fl.snapshotInfo;
+  const st = flightStatus.snapshot;
+  const age = info ? Math.max(0, Math.round((Date.now() / 1000 - info.t) / 60)) : null;
+  const stand = info ? `Stand ${new Date(info.t * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} (vor ${age} min)` : st.error ? `nicht ladbar: ${st.error}` : 'wird geladen …';
+  box.innerHTML = `<div class="small muted">MODUS: <b class="hl">SCHNAPPSCHUSS · weltweit, ${info ? info.count.toLocaleString('de-DE') + ' Flugzeuge' : '…'}</b></div>`
+    + `<div class="small muted">DATENWEG: <b class="hl">GitHub Actions ✓</b></div>`
+    + `<div class="small muted">${stand}. Positionen werden bis zu 15 min fortgeschrieben. Live: lokal mit start.cmd.</div>`;
+  const labels = { opensky: 'OpenSky Network', adsblol: 'adsb.lol', adsbfi: 'adsb.fi' };
+  for (const [id, s] of Object.entries(info?.sources || {})) {
+    const row = document.createElement('div');
+    row.className = 'source';
+    const ok = s.ok === true || s.ok > 0;
+    row.title = s.error ? `Letzter Fehler: ${s.error}` : '';
+    row.innerHTML = `<span class="dot ${ok ? 'ok' : 'error'}"></span><span></span><span class="muted">${s.count != null ? s.count.toLocaleString('de-DE') : `${s.ok}/${s.ok + s.fail}`}</span>`;
+    row.children[1].textContent = labels[id] || id;
+    box.append(row);
+  }
+}
+
+/** Kleiner Zähler unten rechts: Sekunden bis zum nächsten erwarteten Schnappschuss (Ziel 120 s). */
+function startSnapshotClock(fl) {
+  const box = $('#fl-clock'), val = box.querySelector('.val'), lbl = box.querySelector('.lbl'), bar = box.querySelector('.bar i');
+  const every = SNAPSHOT.every;
+  setInterval(() => {
+    const info = fl.snapshot && fl.visible ? fl.snapshotInfo : null;
+    box.hidden = !info;
+    if (!info) return;
+    const age = Math.max(0, Date.now() / 1000 - info.t);
+    const left = Math.round(every - age);
+    const late = left < 0;
+    box.classList.toggle('late', late);
+    if (!late) {
+      lbl.textContent = '✈ NÄCHSTE DATEN IN';
+      val.textContent = `${left} s`;
+      bar.style.width = `${(left / every) * 100}%`;
+    } else {
+      const m = Math.floor(age / 60), sec = String(Math.floor(age % 60)).padStart(2, '0');
+      lbl.textContent = '✈ DATEN VON VOR';
+      val.textContent = `${m}:${sec} min · WARTE AUF GITHUB`;
+      bar.style.width = '100%';
+    }
+  }, 1000);
 }
 
 function wireFlightFilters(fl) {
@@ -256,6 +303,7 @@ function startClock() {
   wireView(globe);
   wireSearch(globe, cams, flights, airports);
   wireFlightFilters(flights);
+  startSnapshotClock(flights);
   wireAddCam(globe, cams);
 
   log('System bereit. Klick auf ein Kamera-Symbol öffnet den Livestream, Klick auf ein Flugzeug zeigt Flugdaten.');
