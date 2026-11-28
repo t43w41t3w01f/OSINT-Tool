@@ -22,12 +22,12 @@ const PLAYLIST = /mpegurl/i;
 let hostCache = { at: 0, hosts: null, pending: null };
 
 /** Hosts aller Kameras aus der veröffentlichten Liste (im Speicher zwischengespeichert). */
-async function allowedHosts(listUrl) {
+async function allowedHosts(listUrl, fetchList) {
   if (hostCache.hosts && Date.now() - hostCache.at < LIST_TTL_MS) return hostCache.hosts;
   if (hostCache.pending) return hostCache.pending;
   hostCache.pending = (async () => {
     try {
-      const res = await fetch(listUrl, { headers: { 'User-Agent': UA } });
+      const res = fetchList ? await fetchList() : await fetch(listUrl, { headers: { 'User-Agent': UA } });
       if (!res.ok) throw new Error(`Kameraliste HTTP ${res.status}`);
       const data = await res.json();
       const hosts = new Set();
@@ -72,9 +72,10 @@ export function rewritePlaylist(body, playlistUrl, selfBase, viaHost) {
 /**
  * Bearbeitet eine Anfrage an …/cam?url=<Ziel>[&via=<Host der Playlist>].
  * @param {Request} request
- * @param {{ listUrl?: string, selfBase: string }} opts  selfBase = öffentliche Adresse dieser Route
+ * @param {{ listUrl?: string, selfBase: string, fetchList?: () => Promise<Response> }} opts
+ *   selfBase = öffentliche Adresse dieser Route; fetchList = eigener Abruf der Kameraliste (z. B. Worker-Assets)
  */
-export async function handleCam(request, { listUrl = CAMERA_LIST_URL, selfBase }) {
+export async function handleCam(request, { listUrl = CAMERA_LIST_URL, selfBase, fetchList }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'GET' && request.method !== 'HEAD') return text(405, 'nur GET');
   const params = new URL(request.url).searchParams;
@@ -87,7 +88,7 @@ export async function handleCam(request, { listUrl = CAMERA_LIST_URL, selfBase }
   }
 
   let hosts;
-  try { hosts = await allowedHosts(listUrl); } catch (e) { return text(503, `Kameraliste nicht ladbar: ${e.message}`); }
+  try { hosts = await allowedHosts(listUrl, fetchList); } catch (e) { return text(503, `Kameraliste nicht ladbar: ${e.message}`); }
   const via = params.get('via');
   if (!hosts.has(target.hostname) && !(via && hosts.has(via))) return text(403, 'Host nicht in der Kameraliste');
 

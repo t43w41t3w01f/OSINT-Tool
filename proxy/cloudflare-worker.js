@@ -24,11 +24,17 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const isProxy = url.pathname === '/ping' || url.pathname === '/proxy/ping' || url.searchParams.has('url') && (url.pathname === '/' || url.pathname === '/proxy');
+    // Kameras: /cam bzw. /proxy/cam?url=… (Bilder, Videos, HLS – nur Hosts aus der Kameraliste).
+    // Die Kameraliste kommt aus den eigenen Assets, sonst von GitHub Pages.
+    if (url.pathname === '/cam' || url.pathname === '/proxy/cam') {
+      return handleCam(request, {
+        selfBase: `${url.origin}${url.pathname}`,
+        fetchList: env?.ASSETS ? () => env.ASSETS.fetch(new Request(`${url.origin}/data/cameras.json`)) : undefined,
+      });
+    }
     // Alles andere: die Seite selbst (dist/), falls der Worker mit wrangler.toml aus dem Repo gebaut wurde
     if (!isProxy && env?.ASSETS) return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
-    // Kameras: …/cam?url=… (Bilder, Videos, HLS – nur Hosts aus der Kameraliste)
-    if (url.pathname.endsWith('/cam')) return handleCam(request, { selfBase: `${url.origin}${url.pathname}` });
     if (url.pathname.endsWith('/ping')) return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json', ...CORS } });
     let target;
     try { target = new URL(url.searchParams.get('url')); } catch { return new Response('url fehlt', { status: 400, headers: CORS }); }
