@@ -1,0 +1,60 @@
+name: Flugdaten-Wächter
+
+# Prüft, ob die Kette der Flugdaten-Läufe (flights.yml) noch lebt, und startet sie neu, wenn nicht.
+# Die Kette: Jeder Lauf stößt seinen Nachfolger an. Reißt sie (Abbruch, GitHub-Störung), gibt es
+# keinen aktiven oder wartenden Lauf mehr – dann startet der Wächter einen neuen.
+#
+# Mehrere Auslöser, weil GitHub-Zeitpläne unzuverlässig sind (bei diesem Repo startete der
+# Zeitplan von flights.yml anfangs gar nicht):
+#   - Ende jedes Flugdaten-Laufs (workflow_run) – fängt den Abriss sofort ab
+#   - Ende jedes Seiten-/Kamera-Laufs (workflow_run)
+#   - Zeitplan alle 15 min, jede Änderung auf main, manueller Start
+# Doppelte Ketten entstehen nicht: Der Wächter startet nur, wenn gar kein Lauf aktiv/wartend ist,
+# und flights.yml selbst lässt per concurrency höchstens einen wartenden Lauf zu.
+
+on:
+  workflow_run:
+    workflows: ['Flugdaten-Schnappschuss', 'Kameras aktualisieren & Seite veröffentlichen']
+    types: [completed]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: flights-watchdog
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Kette prüfen und bei Bedarf neu starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          # Kurz warten: Beim Ende eines Laufs startet gerade dessen Nachfolger.
+          sleep 20
+          active=0
+          for st in in_progress queued pending waiting requested; do
+            n=$(gh api "repos/$R/actions/workflows/flights.yml/runs?status=$st&per_page=5" -q '.total_count' || echo 0)
+            active=$((active + n))
+          done
+          last=$(gh api "repos/$R/commits/flight-data" -q '.commit.committer.date' 2>/dev/null || echo "")
+          age="unbekannt"
+          if [ -n "$last" ]; then age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 60 )); fi
+          echo "Aktive/wartende Flugdaten-Läufe: $active · letzter Schnappschuss vor $age min"
+          if [ "$active" -eq 0 ]; then
+            echo "Kette gerissen → starte Flugdaten-Schnappschuss neu"
+            gh workflow run flights.yml -R "$R" --ref main
+            echo "### Flugdaten-Wächter: Kette neu gestartet (letzter Schnappschuss vor $age min)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Flugdaten-Wächter: Kette läuft ($active Lauf/Läufe aktiv oder wartend, Schnappschuss vor $age min)" >> "$GITHUB_STEP_SUMMARY"
+          fi
