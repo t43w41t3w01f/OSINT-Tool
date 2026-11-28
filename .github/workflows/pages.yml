@@ -43,7 +43,11 @@ jobs:
         continue-on-error: true
         env:
           CHECK_ORIGIN: https://${{ github.repository_owner }}.github.io
-        run: node scripts/check-apis.mjs
+        run: |
+          node scripts/check-apis.mjs
+          node scripts/serve.mjs & sleep 2
+          PROXY_BASE=http://localhost:8080/proxy node scripts/check-apis.mjs
+          kill %1 || true
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'

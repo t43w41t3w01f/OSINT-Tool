@@ -45,7 +45,44 @@ export const status = Object.fromEntries([...READSB, OPENSKY].map((p) => [p.id, 
   label: p.label, home: p.home, state: 'idle', ok: 0, fail: 0, last: null, error: '', blockedUntil: 0, nextFree: 0,
 }]));
 
-export async function getJSON(url, { timeout = 12000, method = 'GET', body } = {}) {
+// ------------------------------------------------------------ Weiterleitung (CORS)
+// adsb.lol, adsb.fi, airplanes.live und OpenSky senden keine CORS-Freigabe für fremde Seiten.
+// Lokal (start.cmd / npm start) leitet der mitgelieferte Server weiter, auf GitHub Pages ein
+// optionaler eigener Cloudflare-Worker (proxy/cloudflare-worker.js). Ohne Weiterleitung wird direkt versucht.
+const NEEDS_PROXY = ['api.adsb.lol', 'api.airplanes.live', 'opendata.adsb.fi', 'opensky-network.org'];
+export const proxy = { base: null, kind: 'none' }; // kind: none | local | custom
+
+const PROXY_KEY = 'osint.proxy';
+export function savedProxy() { try { return localStorage.getItem(PROXY_KEY) || ''; } catch { return ''; } }
+
+/** Ermittelt die Weiterleitung: eigene URL aus den Einstellungen, sonst lokaler Server, sonst keine. */
+export async function detectProxy() {
+  const custom = savedProxy().trim().replace(/\/+$/, '');
+  const tryPing = async (base) => {
+    try {
+      const r = await fetch(`${base}/ping`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+      return r.ok && (await r.json()).ok === true;
+    } catch { return false; }
+  };
+  if (custom && (await tryPing(custom))) Object.assign(proxy, { base: custom, kind: 'custom' });
+  else if (await tryPing(new URL('proxy', location.href).href.replace(/\/$/, ''))) Object.assign(proxy, { base: new URL('proxy', location.href).href, kind: 'local' });
+  else Object.assign(proxy, { base: null, kind: custom ? 'custom-failed' : 'none' });
+  return proxy;
+}
+
+export function setProxy(url) {
+  try { if (url) localStorage.setItem(PROXY_KEY, url); else localStorage.removeItem(PROXY_KEY); } catch { /* egal */ }
+  return detectProxy();
+}
+
+function route(url) {
+  if (!proxy.base) return url;
+  const host = new URL(url).hostname;
+  return NEEDS_PROXY.includes(host) ? `${proxy.base}?url=${encodeURIComponent(url)}` : url;
+}
+
+export async function getJSON(rawUrl, { timeout = 12000, method = 'GET', body } = {}) {
+  const url = route(rawUrl);
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeout);
   try {

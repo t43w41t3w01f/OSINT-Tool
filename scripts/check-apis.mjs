@@ -5,6 +5,8 @@ import { appendFile } from 'node:fs/promises';
 
 const ORIGIN = process.env.CHECK_ORIGIN || 'https://example.github.io';
 const UA = 'osint-globus-check/1.0 (+github actions)';
+const PROXY = process.env.PROXY_BASE || ''; // z. B. http://localhost:8080/proxy → Abruf über die Weiterleitung
+const via = (u) => (PROXY ? `${PROXY}?url=${encodeURIComponent(u)}` : u);
 const CHECKS = [
   ['adsb.lol – Umkreis', 'GET', 'https://api.adsb.lol/v2/point/50.03/8.57/100'],
   ['adsb.lol – Militär', 'GET', 'https://api.adsb.lol/v2/mil'],
@@ -25,10 +27,10 @@ for (const [name, method, url, body] of CHECKS) {
   let r = { name, status: '–', cors: '–', preflight: '', info: '' };
   try {
     if (method === 'POST') {
-      const pf = await fetch(url, { method: 'OPTIONS', headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type', 'User-Agent': UA } });
+      const pf = await fetch(via(url), { method: 'OPTIONS', headers: { Origin: ORIGIN, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'content-type', 'User-Agent': UA } });
       r.preflight = `${pf.status} ${pf.headers.get('access-control-allow-origin') || 'kein ACAO'} / ${pf.headers.get('access-control-allow-headers') || '-'}`;
     }
-    const res = await fetch(url, {
+    const res = await fetch(via(url), {
       method, headers: { Origin: ORIGIN, 'User-Agent': UA, ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000),
     });
@@ -52,7 +54,7 @@ for (const [name, method, url, body] of CHECKS) {
 }
 
 const md = [
-  `### Flugdaten-Dienste (Origin ${ORIGIN})`, '',
+  `### Flugdaten-Dienste ${PROXY ? 'über lokale Weiterleitung (serve.mjs)' : `direkt (Origin ${ORIGIN})`}`, '',
   '| Dienst | HTTP | CORS | Preflight | ms | Info |', '|---|---|---|---|---|---|',
   ...rows.map((r) => `| ${r.name} | ${r.status} | ${r.cors} | ${r.preflight} | ${r.ms} | ${String(r.info).replace(/\|/g, '/')} |`),
 ].join('\n');

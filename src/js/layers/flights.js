@@ -11,7 +11,7 @@
 import { MovingLayer, distance } from './base.js';
 import { vehicleIcon } from '../icons.js';
 import { log } from '../log.js';
-import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list } from '../flights/providers.js';
+import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list, proxy, detectProxy } from '../flights/providers.js';
 import { findAircraft } from '../flights/lookup.js';
 import { openFlightWindow } from '../flights/window.js';
 
@@ -79,6 +79,14 @@ export class FlightLayer extends MovingLayer {
     globe.viewer.camera.changed.addEventListener(() => this._planView());
     globe.viewer.camera.percentageChanged = 0.01;
     this._planView();
+    this.ready = false;
+    detectProxy().then((p) => {
+      this.ready = true;
+      const how = { local: 'über den lokalen Server', custom: `über eigenen Proxy ${p.base}` }[p.kind];
+      if (how) log(`Flugdaten-Weiterleitung aktiv (${how})`);
+      else if (p.kind === 'custom-failed') log('Eingetragener Proxy antwortet nicht – versuche Direktzugriff', 'warn');
+      this.changed();
+    });
     this._pumpTimer = setInterval(() => this._pump(), 300);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) this._pump(); });
   }
@@ -196,7 +204,7 @@ export class FlightLayer extends MovingLayer {
 
   // ------------------------------------------------------------ Abruf-Planer
   _pump() {
-    if (!this.visible || document.hidden) return;
+    if (!this.visible || document.hidden || !this.ready) return;
     const now = performance.now();
     if (now - (this._lastPlan || 0) > 1500) { this._lastPlan = now; this._planView(); }
 
@@ -247,7 +255,7 @@ export class FlightLayer extends MovingLayer {
       this.inflight++;
       track(p.id, () => getJSON(urlFor(p)))
         .then((d) => this._ingest(list(d).map((a) => fromReadsb(a, p.id)), ttl, kind))
-        .catch(() => { if (kind === 'sel') this.last.selected = 0; })
+        .catch((e) => { if (kind === 'sel') this.last.selected = 0; this._hint(e); })
         .finally(() => { this.inflight--; this._statusChanged(); });
       return true;
     }
@@ -263,10 +271,20 @@ export class FlightLayer extends MovingLayer {
       log(`OpenSky: ${items.length.toLocaleString('de-DE')} Flugzeuge weltweit`);
     } catch (e) {
       log(`OpenSky nicht erreichbar (${e.message}) – nutze Drehkreuz-Abfragen über adsb.lol/airplanes.live/adsb.fi`, 'warn');
+      this._hint(e);
     } finally {
       this.inflight--;
       this._statusChanged();
     }
+  }
+
+  /** Einmaliger Hinweis, wenn der Browser die Dienste sperrt und keine Weiterleitung da ist. */
+  _hint(e) {
+    if (this._hinted || proxy.base || !/CORS/.test(e.message)) return;
+    if (READSB.some((p) => status[p.id].ok > 0)) return;
+    if (READSB.filter((p) => status[p.id].fail > 0).length < READSB.length) return;
+    this._hinted = true;
+    log('Flugdaten vom Browser gesperrt (CORS). Lösung: lokal mit start.cmd starten oder unter FLUGVERKEHR einen Proxy eintragen (siehe README).', 'err');
   }
 
   _ingest(items, ttl, kind) {

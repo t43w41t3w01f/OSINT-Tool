@@ -4,7 +4,7 @@ import { CameraLayer } from './layers/cameras.js';
 import { ComingSoonLayer } from './layers/placeholder.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
-import { status as flightStatus } from './flights/providers.js';
+import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy } from './flights/providers.js';
 import { uiIcon, COLORS } from './icons.js';
 import { log } from './log.js';
 import { startRain } from './rain.js';
@@ -75,7 +75,8 @@ function renderFlightPanel(fl) {
   const mode = fl.mode === 'global'
     ? 'GLOBUS · weltweit (OpenSky) + Drehkreuze'
     : `REGIONAL · ${fl.tiles.length} Kachel${fl.tiles.length === 1 ? '' : 'n'} · Radius ${Math.round(fl.view?.radiusKm || 0).toLocaleString('de-DE')} km`;
-  box.innerHTML = `<div class="small muted">MODUS: <b class="hl">${mode}</b></div>`;
+  const via = { local: 'lokaler Server ✓', custom: 'eigener Proxy ✓', 'custom-failed': 'Proxy antwortet nicht ✗', none: 'direkt (Browser-Sperre möglich)' }[flightProxy.kind];
+  box.innerHTML = `<div class="small muted">MODUS: <b class="hl">${mode}</b></div><div class="small muted">DATENWEG: <b class="hl">${via}</b></div>`;
   for (const [id, s] of Object.entries(flightStatus)) {
     const row = document.createElement('div');
     row.className = 'source';
@@ -96,6 +97,14 @@ function wireFlightFilters(fl) {
     fl.filters[key] = map(el.checked);
     el.onchange = () => { fl.setFilter(key, map(el.checked)); prefs.set('fl.' + key, el.checked); };
   };
+  const px = $('#fl-proxy');
+  px.value = savedProxy();
+  $('#fl-proxy-save').onclick = async () => {
+    const p = await setProxy(px.value.trim());
+    log(p.base ? `Proxy aktiv: ${p.base}` : px.value.trim() ? 'Proxy antwortet nicht' : 'Proxy entfernt', p.base || !px.value.trim() ? 'info' : 'err');
+    fl.changed();
+  };
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') $('.proxy-row').classList.add('hidden');
   bind('#fl-ground', 'ground', true);
   bind('#fl-mil', 'milOnly', false);
   bind('#fl-emg', 'emergencyOnly', false);
