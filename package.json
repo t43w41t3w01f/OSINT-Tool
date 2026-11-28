@@ -2,11 +2,13 @@
   "name": "osint-globus",
   "version": "0.1.0",
   "private": true,
-  "description": "OSINT-Globus: öffentliche Live-Kameras und Flüge auf einem 3D-Globus",
+  "description": "OSINT-Globus: öffentliche Live-Kameras, Flüge, Satelliten und Naturereignisse auf einem 3D-Globus",
   "type": "module",
   "scripts": {
-    "update": "node scripts/update-cameras.mjs",
+    "update": "node scripts/update-cameras.mjs && node scripts/update-satellites.mjs",
     "update:airports": "node scripts/update-airports.mjs",
+    "update:satellites": "node scripts/update-satellites.mjs",
+    "check:cameras": "node scripts/check-cameras.mjs",
     "check:apis": "node scripts/check-apis.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && node scripts/serve.mjs",
@@ -14,7 +16,8 @@
   },
   "dependencies": {
     "cesium": "1.147.0",
-    "hls.js": "1.7.4"
+    "hls.js": "1.7.4",
+    "satellite.js": "6.0.2"
   },
   "engines": {
     "node": ">=20"

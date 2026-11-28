@@ -3,8 +3,12 @@ import { Globe } from './globe.js';
 import { CameraLayer } from './layers/cameras.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
+import { SatelliteLayer, SAT_CATS } from './layers/satellites.js';
+import { EventLayer, EVENT_CATS } from './layers/events.js';
+import { CAM_CATS } from './layers/cameras.js';
+import { Overlays, OVERLAYS } from './overlays.js';
 import { status as flightStatus, proxy as flightProxy, SNAPSHOT } from './flights/providers.js';
-import { uiIcon, COLORS } from './icons.js';
+import { uiIcon, COLORS, markerIcon } from './icons.js';
 import { log } from './log.js';
 import { startRain } from './rain.js';
 import { guessType } from './player.js';
@@ -23,11 +27,13 @@ async function boot() {
   const say = async (t, ms = 180) => { out.textContent += t + '\n'; await sleep(ms); };
   const fast = prefs.get('booted', false);
   const d = fast ? 40 : 200;
-  await say('> OSINT//GLOBUS v0.2', d);
+  await say('> OSINT//GLOBUS v0.3', d);
   await say('> Initialisiere Kernel ............ OK', d);
   await say('> Lade 3D-Globus ................... OK', d);
   await say('> Verbinde Satellitenbilder ........ OK', d);
   await say('> Verbinde ADS-B-Empfängernetze .... OK', d);
+  await say('> Berechne Satellitenbahnen ........ OK', d);
+  await say('> Lausche auf seismische Daten ..... OK', d);
   await say('> Scanne öffentliche Kameranetze ...', d);
   return async () => {
     await say('> ZUGRIFF GEWÄHRT', fast ? 200 : 600);
@@ -153,7 +159,142 @@ function wireFlightFilters(fl) {
     <div class="small"><span style="color:#ffcc00">■</span> Militär <span style="color:#ff3355">■</span> Notfall <span style="color:#6f8f78">■</span> Boden</div>`;
 }
 
-function wireSearch(globe, cams, fl, airports) {
+/** Abschnittstitel im Panel klappen ihren Inhalt ein/aus (Zustand bleibt gespeichert). */
+function wireSections() {
+  document.querySelectorAll('.term-title.sub[data-sec]').forEach((t) => {
+    const sec = t.nextElementSibling;
+    const key = 'sec.' + t.dataset.sec;
+    const set = (shut) => { sec.classList.toggle('shut', shut); t.classList.toggle('shut', shut); };
+    set(prefs.get(key, ['sources', 'addcam', 'camfilter'].includes(t.dataset.sec)));
+    t.onclick = () => { const shut = !sec.classList.contains('shut'); set(shut); prefs.set(key, shut); };
+  });
+}
+
+/** Kleine Liste mit Haken pro Kategorie (Farbe/Symbol, Name, Anzahl). */
+function checkList(box, entries, isOn, onToggle) {
+  box.innerHTML = '';
+  for (const e of entries) {
+    const l = document.createElement('label');
+    l.className = 'check cat';
+    l.innerHTML = `<input type="checkbox"${isOn(e.key) ? ' checked' : ''}>${e.icon || `<i class="sw" style="background:${e.color}"></i>`}<span></span><span class="muted cnt">${e.count != null ? e.count.toLocaleString('de-DE') : ''}</span>`;
+    l.children[2].textContent = e.label;
+    l.querySelector('input').onchange = (ev) => onToggle(e.key, ev.target.checked);
+    box.append(l);
+  }
+}
+
+function wireSatellites(sats) {
+  const render = () => {
+    checkList($('#sat-cats'), Object.entries(SAT_CATS).map(([k, c]) => ({ key: k, label: c.label, color: c.color, count: sats.catCount(k) })),
+      (k) => !sats.hiddenCats.has(k), (k, on) => { sats.toggleCat(k, on); prefs.set('sat.hidden', [...sats.hiddenCats]); });
+    $('#sat-age').textContent = sats.generated ? `Bahndaten: CelesTrak, Stand ${new Date(sats.generated).toLocaleString('de-DE')}` : 'Noch keine Bahndaten.';
+  };
+  const saved = prefs.get('sat.hidden', null);
+  if (saved) sats.hiddenCats = new Set(saved);
+  sats.onLoaded = render;
+  render();
+  $('#btn-iss').onclick = () => { if (!sats.visible) sats.setVisible(true); if (sats.iss) { sats.open(sats.iss); sats.centerOn(sats.iss); } };
+  $('#btn-iss-view').onclick = () => sats.startIssView('horizon');
+  const hud = $('#iss-hud');
+  sats.onIssView = (mode) => {
+    hud.classList.toggle('hidden', !mode);
+    $('#iss-hud-mode').textContent = mode === 'down' ? '⇢ ZUM HORIZONT' : '⇣ NACH UNTEN';
+  };
+  $('#iss-hud-mode').onclick = () => { sats.issView = sats.issView === 'down' ? 'horizon' : 'down'; sats.onIssView(sats.issView); };
+  $('#iss-hud-exit').onclick = () => sats.stopIssView();
+  setInterval(() => {
+    if (!sats.issView || !sats.iss?.pos) return;
+    const c = Cesium.Cartographic.fromCartesian(sats.iss.pos);
+    $('#iss-hud-info').textContent = `${Math.round(c.height / 1000)} km · ${Cesium.Math.toDegrees(c.latitude).toFixed(1)}°, ${Cesium.Math.toDegrees(c.longitude).toFixed(1)}°`;
+  }, 500);
+}
+
+function wireEvents(ev) {
+  const render = () => {
+    checkList($('#ev-cats'), Object.entries(EVENT_CATS).map(([k, c]) => ({ key: k, label: c.label, icon: `<img class="ico sm" alt="" src="${markerIcon(c.icon, c.color)}">`, count: ev.catCount(k) })),
+      (k) => !ev.hiddenCats.has(k), (k, on) => { ev.toggleCat(k, on); prefs.set('ev.hidden', [...ev.hiddenCats]); });
+    const st = ev.status;
+    const t = (x) => (x.state === 'ok' ? `✓ ${new Date(x.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : x.state === 'error' ? `✗ ${x.error}` : '…');
+    $('#ev-status').textContent = `USGS ${t(st.usgs)} · NASA EONET ${t(st.eonet)} · alle 5 min neu`;
+  };
+  ev.hiddenCats = new Set(prefs.get('ev.hidden', []));
+  ev.minMag = prefs.get('ev.mag', 2.5);
+  ev.period = prefs.get('ev.period', 'week');
+  ev.showArea = prefs.get('ev.area', true);
+  $('#ev-mag').value = String(ev.minMag);
+  $('#ev-period').value = ev.period;
+  $('#ev-area').checked = ev.showArea;
+  $('#ev-mag').onchange = (e) => { ev.setMinMag(Number(e.target.value)); prefs.set('ev.mag', Number(e.target.value)); };
+  $('#ev-period').onchange = async (e) => { prefs.set('ev.period', e.target.value); await ev.setPeriod(e.target.value); };
+  $('#ev-area').onchange = (e) => { ev.setShowArea(e.target.checked); prefs.set('ev.area', e.target.checked); };
+  ev.onChange(render);
+  render();
+}
+
+function wireOverlays(ov) {
+  const box = $('#overlay-list');
+  box.innerHTML = '';
+  for (const [k, o] of Object.entries(OVERLAYS)) {
+    const wrap = document.createElement('div');
+    wrap.className = 'ovl';
+    wrap.innerHTML = `<label class="check"><input type="checkbox"><span></span></label>${o.def != null ? `<input type="range" min="0.1" max="1" step="0.05" title="Deckkraft">` : ''}<div class="muted small inf"></div>`;
+    wrap.querySelector('span').textContent = o.label;
+    const cb = wrap.querySelector('input[type=checkbox]');
+    const rg = wrap.querySelector('input[type=range]');
+    const on = prefs.get('ov.' + k, false);
+    cb.checked = on;
+    cb.onchange = () => { ov.set(k, cb.checked); prefs.set('ov.' + k, cb.checked); if (rg) rg.hidden = !cb.checked; };
+    if (rg) {
+      rg.value = prefs.get('ov.a.' + k, o.def);
+      ov.setOpacity(k, Number(rg.value));
+      rg.hidden = !on;
+      rg.oninput = () => { ov.setOpacity(k, Number(rg.value)); prefs.set('ov.a.' + k, Number(rg.value)); };
+    }
+    if (on) ov.set(k, true);
+    box.append(wrap);
+    ov.onChange(() => { wrap.querySelector('.inf').textContent = ov.on[k] ? ov.info[k] || '' : ''; });
+  }
+}
+
+function wireCamFilters(globe, cams) {
+  const render = () => {
+    checkList($('#cam-cats'), Object.entries(CAM_CATS).map(([k, label]) => ({ key: k, label, color: COLORS[k] })),
+      (k) => !cams.filter.cats.has(k), (k, on) => cams.toggleCat(k, on));
+    const sel = $('#cam-country');
+    const cur = cams.filter.country;
+    sel.innerHTML = `<option value="">Alle Länder (${cams.cams.length.toLocaleString('de-DE')})</option>` + cams.countries()
+      .map(([c, n]) => `<option value="${c}">${c === '?' ? 'ohne Land' : c} (${n.toLocaleString('de-DE')})</option>`).join('');
+    sel.value = cur;
+    $('#cam-favonly').checked = cams.filter.favOnly;
+    $('#cam-hidedead').checked = cams.filter.hideDead;
+    const h = cams.health;
+    $('#cam-health').textContent = h
+      ? `Prüfung: ${h.checked.toLocaleString('de-DE')} von ${h.total.toLocaleString('de-DE')} geprüft, ${h.dead.length.toLocaleString('de-DE')} offline (Stand ${new Date(h.generated).toLocaleString('de-DE')})`
+      : 'Offline-Prüfung: noch keine Daten.';
+    renderFavs();
+  };
+  const renderFavs = () => {
+    const ul = $('#fav-list');
+    ul.innerHTML = '';
+    const favs = cams.favorites();
+    if (!favs.length) { ul.innerHTML = '<li class="muted small">Noch keine. Im Kamerafenster auf ☆ klicken.</li>'; return; }
+    for (const c of favs) {
+      const li = document.createElement('li');
+      li.textContent = '★ ' + c.name;
+      li.title = c.country || '';
+      li.onclick = () => { globe.flyTo(c.lon, c.lat, 1500); cams.open(c); };
+      ul.append(li);
+    }
+  };
+  $('#cam-country').onchange = (e) => cams.setFilter({ country: e.target.value });
+  $('#cam-favonly').onchange = (e) => cams.setFilter({ favOnly: e.target.checked });
+  $('#cam-hidedead').onchange = (e) => cams.setFilter({ hideDead: e.target.checked });
+  let last = 0;
+  cams.onChange(() => { if (Date.now() - last > 300) { last = Date.now(); render(); } else { clearTimeout(cams._rt); cams._rt = setTimeout(render, 320); } });
+  render();
+}
+
+function wireSearch(globe, cams, fl, airports, sats, ev) {
   const input = $('#search');
   const ul = $('#search-results');
   const item = (html, onClick) => {
@@ -168,6 +309,16 @@ function wireSearch(globe, cams, fl, airports) {
     ul.innerHTML = '';
     for (const f of fl.search(input.value, 8)) {
       item(`✈ ${esc(f.cs || f.reg || f.hex.toUpperCase())} <span class="muted">${esc([f.reg, f.type].filter(Boolean).join(' · '))}</span>`, () => { fl.select(f.id); fl.centerOn(f.id); });
+    }
+    for (const s of sats.search(input.value, 6)) {
+      item(`🛰 ${esc(s.name)} <span class="muted">${esc(SAT_CATS[s.cat].label)} · ${s.norad}</span>`, () => {
+        if (!sats.visible) sats.setVisible(true);
+        if (sats.hiddenCats.has(s.cat)) sats.toggleCat(s.cat, true);
+        sats.open(s); sats.centerOn(s);
+      });
+    }
+    for (const q of ev.search(input.value, 5)) {
+      item(`⚠ ${esc(q.cat === 'quake' ? `M${q.mag.toFixed(1)} ${q.place}` : q.title)}`, () => { globe.flyTo(q.lon, q.lat, 8e5); ev.open(q); });
     }
     for (const a of airports.search(input.value, 6)) {
       item(`⌂ ${esc(a.name)} <span class="muted">${esc(a.iata || a.icao)} · ${esc(a.city)}</span>`, () => { globe.flyTo(a.lon, a.lat, 60000); airports.open(a); });
@@ -285,22 +436,39 @@ function startClock() {
   const cams = new CameraLayer();
   const flights = new FlightLayer();
   const airports = new AirportLayer(flights);
-  const layers = [cams, flights, airports];
+  const sats = new SatelliteLayer();
+  const events = new EventLayer();
+  const layers = [cams, flights, airports, sats, events];
   layers.forEach((l) => globe.addLayer(l));
-  Object.assign(window.osint, { flights, airports });
+  Object.assign(window.osint, { flights, airports, sats, events });
+  const overlays = new Overlays(globe);
+  window.osint.overlays = overlays;
   const refresh = () => { renderLayers(layers); renderSources(cams); renderFlightPanel(flights); };
   layers.forEach((l) => l.onChange(refresh));
   refresh();
 
+  for (const l of [sats, events]) {
+    const v = prefs.get('layer.' + l.id, true);
+    if (!v) l.setVisible(false);
+  }
+  layers.forEach((l) => l.onChange(() => prefs.set('layer.' + l.id, l.visible)));
+  wireSections();
   wireView(globe);
-  wireSearch(globe, cams, flights, airports);
+  wireSearch(globe, cams, flights, airports, sats, events);
+  wireSatellites(sats);
+  wireEvents(events);
+  wireOverlays(overlays);
   wireFlightFilters(flights);
   startSnapshotClock(flights);
   wireAddCam(globe, cams);
 
-  log('System bereit. Klick auf ein Kamera-Symbol öffnet den Livestream, Klick auf ein Flugzeug zeigt Flugdaten.');
+  log('System bereit. Klick auf Kamera = Livestream, Flugzeug/Satellit = Daten, Erdbeben = betroffene Fläche.');
   airports.load();
+  sats.load().then(() => sats.onLoaded?.());
+  events.load();
   await cams.load();
+  cams.loadHealth();
+  wireCamFilters(globe, cams);
   log(`${cams.cams.length.toLocaleString('de-DE')} Kameras auf dem Globus.`);
   window.osint.cams = cams;
   await finishBoot();

@@ -2,4 +2,7 @@ node_modules/
 dist/*
 !dist/.gitkeep
 data/cameras.json
+data/satellites.json
+data/camhealth.json
+data/camhealth-state.json
 .DS_Store

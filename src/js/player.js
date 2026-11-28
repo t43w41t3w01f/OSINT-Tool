@@ -81,6 +81,7 @@ function createWindow(cam, layer) {
     <div class="term-title">
       <span class="t">▶ ${esc(cam.name)}</span>
       <span class="btns">
+        ${layer.toggleFav ? `<button class="icon-btn fav" data-a="fav" title="Als Favorit merken">${layer.isFav(cam) ? '★' : '☆'}</button>` : ''}
         <button class="icon-btn" data-a="fly" title="Zum Standort fliegen">◎</button>
         <button class="icon-btn" data-a="pop" title="Im eigenen Fenster öffnen">⧉</button>
         <button class="icon-btn" data-a="ext" title="Im neuen Tab öffnen">↗</button>
@@ -116,6 +117,9 @@ function createWindow(cam, layer) {
   el.querySelector('[data-a=ext]').onclick = () => window.open(page, '_blank', 'noopener');
   el.querySelector('[data-a=pop]').onclick = () => openPopup(cam.type === 'link' ? cam.url : page, cam.id);
   el.querySelector('[data-a=fly]').onclick = () => layer.globe.flyTo(cam.lon, cam.lat, 1200);
+  const fav = el.querySelector('[data-a=fav]');
+  if (fav) fav.onclick = () => { layer.toggleFav(cam); fav.textContent = layer.isFav(cam) ? '★' : '☆'; fav.classList.toggle('on', layer.isFav(cam)); };
+  if (fav && layer.isFav(cam)) fav.classList.add('on');
   const del = el.querySelector('[data-a=del]');
   if (del) del.onclick = () => { w.close(); layer.removeUserCam(cam.id); };
   makeDraggable(el, el.querySelector('.term-title'));

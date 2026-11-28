@@ -31,8 +31,16 @@ jobs:
         env:
           WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}
           FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/cameras.json
+          FALLBACK_SAT_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/satellites.json
         run: npm run update
         timeout-minutes: 15
+      - name: Offline-Kameras prüfen (Teilmenge pro Lauf)
+        continue-on-error: true
+        timeout-minutes: 8
+        env:
+          FALLBACK_HEALTH_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/camhealth-state.json
+          HEALTH_BUDGET_S: ${{ github.event_name == 'pull_request' && '60' || '240' }}
+        run: node scripts/check-cameras.mjs | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Zusammenfassung
         run: |
           node -e '
@@ -42,7 +50,7 @@ jobs:
             const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ":" + v).join(" ");
             console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "Länder: " + top, "", "Im Bereich Deutschland (grob): " + d.cameras.filter((c) => c.lat > 47.2 && c.lat < 55.1 && c.lon > 5.8 && c.lon < 15.1).length, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
           ' | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Flugdaten-Dienste prüfen (CORS, Erreichbarkeit)
+      - name: Datendienste prüfen (CORS, Erreichbarkeit)
         continue-on-error: true
         env:
           CHECK_ORIGIN: https://${{ github.repository_owner }}.github.io
