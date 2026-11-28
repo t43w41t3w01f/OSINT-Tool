@@ -20,7 +20,7 @@ const P511_HOSTS = [
 export const WORLD_SOURCES = {
   /** Weltweit: OpenStreetMap – alle Objekte mit Webcam-Link (ODbL) */
   async osm() {
-    const q = '[out:json][timeout:280];(nwr["contact:webcam"];nwr["webcam"];nwr["surveillance:type"="webcam"]["website"];);out center tags;';
+    const q = '[out:json][timeout:180];(nwr["contact:webcam"];nwr["webcam"];nwr["surveillance:type"="webcam"]["website"];);out center tags;';
     const servers = [
       'https://overpass-api.de/api/interpreter',
       'https://overpass.private.coffee/api/interpreter',
@@ -32,7 +32,7 @@ export const WORLD_SOURCES = {
         data = await request(s, {
           body: new URLSearchParams({ data: q }),
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          timeout: 300000,
+          timeout: 200000,
         });
         break;
       } catch (e) { lastErr = e; }
