@@ -4,11 +4,12 @@ name: Flugdaten-Wächter
 # Die Kette: Jeder Lauf stößt seinen Nachfolger an. Reißt sie (Abbruch, GitHub-Störung), gibt es
 # keinen aktiven oder wartenden Lauf mehr – dann startet der Wächter einen neuen.
 #
-# Mehrere Auslöser, weil GitHub-Zeitpläne unzuverlässig sind (bei diesem Repo startete der
-# Zeitplan von flights.yml anfangs gar nicht):
-#   - Ende jedes Flugdaten-Laufs (workflow_run) – fängt den Abriss sofort ab
-#   - Ende jedes Seiten-/Kamera-Laufs (workflow_run)
-#   - Zeitplan alle 15 min, jede Änderung auf main, manueller Start
+# Erste Verteidigung ist flights.yml selbst: Anstoß zu Beginn und nochmals am Ende (auch nach
+# Fehler/Abbruch). Dieser Wächter ist das zweite Netz, ausgelöst durch:
+#   - jede Änderung auf main und das Ende jedes Seiten-Laufs, der nicht vom Bot kam (workflow_run)
+#   - Zeitplan alle 15 min (Achtung: in diesem Repo startet GitHub bisher keinen Zeitplan)
+#   - manuellen Start
+# Läufe, die mit dem Actions-Token gestartet wurden (die Kette selbst), lösen kein workflow_run aus.
 # Doppelte Ketten entstehen nicht: Der Wächter startet nur, wenn gar kein Lauf aktiv/wartend ist,
 # und flights.yml selbst lässt per concurrency höchstens einen wartenden Lauf zu.
 

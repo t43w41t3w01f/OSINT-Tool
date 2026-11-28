@@ -119,7 +119,7 @@ Dabei werden auch die Satellitenbahnen erneuert und ein Teil der Kameras auf Err
 Fällt eine Quelle aus, bleibt ihr letzter Stand erhalten. Im geöffneten Tool wird die Liste alle 30 Minuten neu geladen.
 Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen → Run workflow*.
 
-Der Flugdaten-Schnappschuss (`flights.yml`) sammelt pro Lauf ca. 9 Minuten lang alle 2 Minuten. Jeder Lauf stößt seinen Nachfolger selbst an (der Zeitplan alle 5 Minuten ist nur Reserve, GitHub startet ihn unzuverlässig). Der **Flugdaten-Wächter** (`flights-watchdog.yml`) prüft nach jedem Flugdaten- und Seiten-Lauf, alle 15 Minuten und bei jeder Änderung auf `main`, ob noch ein Lauf aktiv ist oder wartet, und startet die Kette sonst neu. Von Hand: *Actions → Flugdaten-Schnappschuss → Run workflow*.
+Der Flugdaten-Schnappschuss (`flights.yml`) sammelt pro Lauf ca. 9 Minuten lang alle 2 Minuten. Jeder Lauf stößt seinen Nachfolger selbst an (der Zeitplan alle 5 Minuten ist nur Reserve, GitHub startet ihn unzuverlässig). Jeder Lauf prüft zu Beginn und am Ende (auch nach Fehler oder Abbruch), ob ein Nachfolger wartet, und stößt sonst einen an. Zusätzlich prüft der **Flugdaten-Wächter** (`flights-watchdog.yml`) bei jeder Änderung auf `main`, nach Seiten-Läufen und laut Zeitplan alle 15 Minuten, ob noch ein Lauf aktiv ist oder wartet, und startet die Kette sonst neu. Von Hand: *Actions → Flugdaten-Schnappschuss → Run workflow*.
 
 **Einmalig nötig:** *Settings → Pages → Build and deployment → Source: GitHub Actions*.
 
