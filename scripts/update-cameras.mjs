@@ -18,56 +18,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'data', 'cameras.json');
 const CURATED = join(ROOT, 'data', 'curated.json');
-const UA = 'osint-globus/0.1 (+https://github.com/t43w41t3w01f/OSINT-Tool)';
-const TIMEOUT_MS = 30000;
-
-async function getJson(url, headers = {}) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      headers: { 'User-Agent': UA, 'Accept': 'application/json', ...headers },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status} für ${url}`);
-    return await res.json();
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-async function getText(url, headers = {}) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA, ...headers } });
-    if (!res.ok) throw new Error(`HTTP ${res.status} für ${url}`);
-    return await res.text();
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-/** Führt fn für alle Elemente mit begrenzter Parallelität aus. */
-async function pool(items, size, fn) {
-  const out = [];
-  let i = 0;
-  await Promise.all(Array.from({ length: size }, async () => {
-    while (i < items.length) {
-      const idx = i++;
-      out[idx] = await fn(items[idx], idx);
-    }
-  }));
-  return out;
-}
-
-const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
-const validCoord = (lat, lon) =>
-  Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
+import { getJson, getText, num, validCoord, pool } from './lib.mjs';
+import { WORLD_SOURCES, WORLD_META } from './sources-world.mjs';
 
 // ---------------------------------------------------------------- Quellen
 
 const SOURCES = {
+  ...WORLD_SOURCES,
   /** Finnland: Fintraffic Digitraffic Wetterkameras (offene Daten, CC BY 4.0) */
   async digitraffic() {
     const data = await getJson('https://tie.digitraffic.fi/api/weathercam/v1/stations', {
@@ -319,6 +276,7 @@ const SOURCES = {
 };
 
 export const SOURCE_META = {
+  ...WORLD_META,
   digitraffic: { label: 'Finnland · Digitraffic', license: 'CC BY 4.0 Fintraffic' },
   tfl: { label: 'London · TfL JamCams', license: 'TfL Open Data' },
   singapore: { label: 'Singapur · LTA', license: 'Singapore Open Data Licence' },
@@ -405,7 +363,13 @@ async function main() {
   const seen = new Set();
   cameras = cameras
     .filter((c) => (seen.has(c.id) ? false : seen.add(c.id)))
-    .map((c) => ({ ...c, lat: Math.round(c.lat * 1e5) / 1e5, lon: Math.round(c.lon * 1e5) / 1e5 }));
+    .map((c) => {
+      const o = { ...c, lat: Math.round(c.lat * 1e5) / 1e5, lon: Math.round(c.lon * 1e5) / 1e5 };
+      if (o.page === o.url) delete o.page;
+      if (o.still === o.url) delete o.still;
+      if (!o.country) delete o.country;
+      return o;
+    });
 
   const result = { generated: new Date().toISOString(), count: cameras.length, sources, cameras };
   await mkdir(dirname(OUT), { recursive: true });

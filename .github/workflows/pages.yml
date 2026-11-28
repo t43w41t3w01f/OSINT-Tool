@@ -32,14 +32,15 @@ jobs:
           WINDY_API_KEY: ${{ secrets.WINDY_API_KEY }}
           FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/cameras.json
         run: npm run update
+        timeout-minutes: 15
       - name: Zusammenfassung
         run: |
           node -e '
             const d = require("./data/cameras.json");
             const rows = Object.entries(d.sources).map(([k, s]) => `| ${s.label || k} | ${s.status} | ${s.count} | ${s.error || ""} |`);
             const types = {}; d.cameras.forEach((c) => (types[c.type] = (types[c.type] || 0) + 1));
-            console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types), "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
-          ' >> "$GITHUB_STEP_SUMMARY"
+            console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
+          ' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'

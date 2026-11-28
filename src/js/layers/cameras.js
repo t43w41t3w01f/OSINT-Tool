@@ -85,6 +85,8 @@ export class CameraLayer extends Layer {
 
   _render() {
     this.collection.removeAll();
+    const scale = new Cesium.NearFarScalar(1.5e3, 1.15, 1.6e7, 0.32);
+    const fade = new Cesium.NearFarScalar(1e5, 1, 1e7, 0.5);
     this.billboards = this.cams.map((cam) => {
       const cat = category(cam);
       return this.collection.add({
@@ -92,8 +94,8 @@ export class CameraLayer extends Layer {
         image: this.icons[cat],
         width: 26,
         height: 26,
-        scaleByDistance: new Cesium.NearFarScalar(1.5e3, 1.15, 1.6e7, 0.32),
-        translucencyByDistance: cat === 'link' ? new Cesium.NearFarScalar(1e5, 1, 1e7, 0.5) : undefined,
+        scaleByDistance: scale,
+        translucencyByDistance: cat === 'link' ? fade : undefined,
         disableDepthTestDistance: 5e4,
         id: this.pickId(cam),
         show: this.visible && !this.hiddenSources.has(cam.source),

@@ -46,6 +46,15 @@ Nur offiziell öffentliche Kameras von Behörden und Betreibern, keine ungesiche
 | Waka Kotahi NZTA | Neuseeland | Verkehrskameras (Bild) |
 | Windy Webcams (optional) | weltweit | Webcam-Player; braucht kostenlosen Schlüssel als Secret `WINDY_API_KEY` |
 | Autobahn GmbH des Bundes | Deutschland | Webcams (die API liefert derzeit keine Kameras, wird aber weiter abgefragt) |
+| OpenStreetMap (Overpass) | weltweit | alle in OSM eingetragenen Webcam-Links, viele davon in Deutschland |
+| foto-webcam.eu | Alpen (DE/AT/IT/CH) | hochauflösende Bergkameras |
+| 511-Portale (24 Stück) | USA, Kanada | Verkehrskameras, teils HLS |
+| WSDOT, Oregon TripCheck, Iowa DOT, DriveBC | USA, Kanada | Verkehrskameras |
+| Vegagerðin | Island | Straßenkameras |
+| Live Traffic NSW | Australien | Verkehrskameras |
+| USGS HIVIS, Iowa Mesonet | USA | Fluss- und Wetterkameras |
+| cam.krk.ru | Krasnojarsk, Russland | Stadtkameras (HLS) |
+| Weathernews | Japan | Live-Kameras |
 | `data/curated.json` | weltweit | eigene, kuratierte Einträge (z. B. YouTube-Livestreams) |
 
 Manche Betreiber erlauben kein Einbetten. Solche Kameras öffnen sich beim Klick direkt in einem eigenen kleinen Browserfenster (Popups für die Seite erlauben). Jedes Kamerafenster hat außerdem ⧉ (eigenes Fenster) und ↗ (neuer Tab).
