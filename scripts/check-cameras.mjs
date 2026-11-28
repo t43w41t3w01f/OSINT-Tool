@@ -51,7 +51,8 @@ async function probe(cam) {
   } catch (e) {
     const c = e.cause?.code || '';
     if (e.name === 'AbortError') return 'timeout';
-    if (/ENOTFOUND|EAI_AGAIN/.test(c)) return 'dns';
+    if (/ENOTFOUND/.test(c)) return 'dns';      // Server existiert nicht (mehr)
+    if (/EAI_AGAIN/.test(c)) return 'dns-temp'; // Namensauflösung überlastet → nur vorübergehend
     return 'conn';
   } finally {
     clearTimeout(t);
@@ -71,6 +72,7 @@ async function main() {
   const start = Date.now();
   let i = 0, checked = 0;
   const stats = {};
+  const hosts = {};
   const busy = new Map();
   /** Nächste Kamera, deren Server gerade nicht ausgelastet ist (sucht ein Stück voraus). */
   const next = () => {
@@ -94,6 +96,7 @@ async function main() {
       const prev = h[cam.id];
       h[cam.id] = [Math.round(Date.now() / 60000), res === 'ok' ? 0 : prev[1] + 1, res];
       stats[res] = (stats[res] || 0) + 1;
+      if (res !== 'ok') { const k = `${res} ${host}`; hosts[k] = (hosts[k] || 0) + 1; }
       checked++;
     }
   }));
@@ -112,7 +115,7 @@ async function main() {
     dead,
   }));
   const s = ((Date.now() - start) / 1000).toFixed(0);
-  console.log(`### Kamera-Prüfung\n\nIn diesem Lauf geprüft: ${checked} in ${s} s · insgesamt schon geprüft: ${everChecked}/${cams.length} · offline: ${dead.length}\n\nErgebnisse: ${JSON.stringify(stats)}`);
+  console.log(`### Kamera-Prüfung\n\nIn diesem Lauf geprüft: ${checked} in ${s} s · insgesamt schon geprüft: ${everChecked}/${cams.length} · offline: ${dead.length}\n\nErgebnisse: ${JSON.stringify(stats)}\n\nHäufigste Fehler je Server: ${Object.entries(hosts).sort((a, b) => b[1] - a[1]).slice(0, 15).map(([k, v]) => `${k}: ${v}`).join(' · ')}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

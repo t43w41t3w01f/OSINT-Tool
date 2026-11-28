@@ -26,7 +26,8 @@ const EARTH = [
   ['USGS – Erdbeben (Woche)', 'GET', 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson'],
   ['NASA EONET – Ereignisse', 'GET', 'https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=45'],
   ['RainViewer – Radar-Index', 'GET', 'https://api.rainviewer.com/public/weather-maps.json'],
-  ['NASA GIBS – Satellitenbild', 'GET', `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${y}/GoogleMapsCompatible_Level9/2/1/2.jpg`],
+  ...['VIIRS_NOAA20', 'VIIRS_NOAA21', 'VIIRS_SNPP', 'MODIS_Aqua', 'MODIS_Terra'].map((l) =>
+    [`NASA GIBS – ${l}`, 'GET', `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${l}_CorrectedReflectance_TrueColor/default/${y}/GoogleMapsCompatible_Level9/2/1/2.jpg`]),
   ['CelesTrak – Raumstationen', 'GET', 'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=json'],
 ];
 if (!PROXY) CHECKS.push(...EARTH);

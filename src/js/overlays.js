@@ -5,6 +5,13 @@
 import { log } from './log.js';
 
 const RAINVIEWER = 'https://api.rainviewer.com/public/weather-maps.json';
+const GIBS_LAYERS = [
+  'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
+  'VIIRS_NOAA21_CorrectedReflectance_TrueColor',
+  'VIIRS_SNPP_CorrectedReflectance_TrueColor',
+  'MODIS_Aqua_CorrectedReflectance_TrueColor',
+  'MODIS_Terra_CorrectedReflectance_TrueColor',
+];
 const gibsDate = (daysBack) => new Date(Date.now() - daysBack * 864e5).toISOString().slice(0, 10);
 
 export const OVERLAYS = {
@@ -63,12 +70,24 @@ export class Overlays {
 
   async _provider(kind) {
     if (kind === 'clouds') {
-      const date = gibsDate(1);
-      this.info.clouds = `NASA VIIRS · ${new Date(date).toLocaleDateString('de-DE')}`;
+      // Erstes Satellitenbild, das es für gestern/vorgestern gibt (Satelliten fallen gelegentlich aus)
+      const tile = (layer, date) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9`;
+      let pick = null;
+      for (const date of [gibsDate(1), gibsDate(2)]) {
+        for (const layer of GIBS_LAYERS) {
+          try {
+            const r = await fetch(`${tile(layer, date)}/2/1/2.jpg`, { cache: 'force-cache' });
+            if (r.ok && /image/.test(r.headers.get('content-type') || '')) { pick = { layer, date }; break; }
+          } catch { /* nächster Versuch */ }
+        }
+        if (pick) break;
+      }
+      if (!pick) throw new Error('kein Satellitenbild verfügbar');
+      this.info.clouds = `NASA ${pick.layer.split('_').slice(0, 2).join(' ')} · ${new Date(pick.date).toLocaleDateString('de-DE')}`;
       return new Cesium.UrlTemplateImageryProvider({
-        url: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_SNPP_CorrectedReflectance_TrueColor/default/${date}/GoogleMapsCompatible_Level9/{z}/{y}/{x}.jpg`,
+        url: `${tile(pick.layer, pick.date)}/{z}/{y}/{x}.jpg`,
         maximumLevel: 9,
-        credit: 'Satellitenbild: NASA GIBS / VIIRS',
+        credit: 'Satellitenbild: NASA GIBS',
       });
     }
     if (kind === 'radar') {
