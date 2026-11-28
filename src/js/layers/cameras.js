@@ -10,7 +10,7 @@ const RELOAD_MIN = 30; // neue Kameraliste alle 30 Minuten nachladen
 
 export function category(cam) {
   if (cam.source === 'user') return 'user';
-  if (['mp4', 'hls', 'youtube'].includes(cam.type)) return 'live';
+  if (['mp4', 'hls', 'youtube', 'iframe'].includes(cam.type)) return 'live';
   if (cam.type === 'link') return 'link';
   return 'image';
 }

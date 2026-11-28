@@ -29,7 +29,18 @@ export function guessType(url) {
   return 'link';
 }
 
+/** Öffnet eine Seite in einem eigenen, kleinen Browserfenster (Popup). */
+export function openPopup(url, id = 'cam') {
+  const w = Math.min(1100, screen.availWidth - 80), h = Math.min(720, screen.availHeight - 80);
+  const win = window.open(url, `osint_${String(id).replace(/\W/g, '_')}`,
+    `popup=yes,width=${w},height=${h},left=${(screen.availWidth - w) / 2},top=${(screen.availHeight - h) / 2}`);
+  if (!win) log('Popup blockiert – bitte Popups für diese Seite erlauben', 'warn');
+  return win;
+}
+
 export function openCamera(cam, layer) {
+  // Kameras ohne Einbettung direkt im eigenen Fenster öffnen (Klick = Nutzeraktion, Popup erlaubt)
+  if (cam.type === 'link') openPopup(cam.url || cam.page, cam.id);
   if (wins.has(cam.id)) { focus(wins.get(cam.id)); return; }
   if (wins.size >= MAX_WINDOWS) {
     const oldest = wins.values().next().value;
@@ -62,7 +73,8 @@ function createWindow(cam, layer) {
       <span class="t">▶ ${esc(cam.name)}</span>
       <span class="btns">
         <button class="icon-btn" data-a="fly" title="Zum Standort fliegen">◎</button>
-        <button class="icon-btn" data-a="ext" title="Extern öffnen">↗</button>
+        <button class="icon-btn" data-a="pop" title="Im eigenen Fenster öffnen">⧉</button>
+        <button class="icon-btn" data-a="ext" title="Im neuen Tab öffnen">↗</button>
         ${cam.source === 'user' ? '<button class="icon-btn" data-a="del" title="Eigene Kamera löschen">⌫</button>' : ''}
         <button class="icon-btn" data-a="close" title="Schließen">✕</button>
       </span>
@@ -93,6 +105,7 @@ function createWindow(cam, layer) {
   el.addEventListener('pointerdown', () => focus(w));
   el.querySelector('[data-a=close]').onclick = () => w.close();
   el.querySelector('[data-a=ext]').onclick = () => window.open(page, '_blank', 'noopener');
+  el.querySelector('[data-a=pop]').onclick = () => openPopup(cam.type === 'link' ? cam.url : page, cam.id);
   el.querySelector('[data-a=fly]').onclick = () => layer.globe.flyTo(cam.lon, cam.lat, 1200);
   const del = el.querySelector('[data-a=del]');
   if (del) del.onclick = () => { w.close(); layer.removeUserCam(cam.id); };
@@ -122,10 +135,16 @@ function setStatus(w, text) { w.status.textContent = text; }
 
 function fail(w, reason) {
   const page = w.cam.page || w.cam.url;
-  w.stage.innerHTML = `<div class="msg">⚠ ${esc(reason)}<br><br>
-    <a class="btn" href="${esc(page)}" target="_blank" rel="noopener noreferrer">EXTERN ÖFFNEN ↗</a></div>`;
+  w.stage.innerHTML = `<div class="msg">⚠ ${esc(reason)}<br><br>${extButtons()}</div>`;
+  wireExt(w, page);
   setStatus(w, 'OFFLINE');
   log(`Kamera ${w.cam.name}: ${reason}`, 'warn');
+}
+
+const extButtons = () => '<div class="row"><button class="btn" data-x="pop">⧉ IM FENSTER ÖFFNEN</button><button class="btn" data-x="tab">↗ NEUER TAB</button></div>';
+function wireExt(w, url) {
+  w.stage.querySelector('[data-x=pop]').onclick = () => openPopup(url, w.cam.id);
+  w.stage.querySelector('[data-x=tab]').onclick = () => window.open(url, '_blank', 'noopener');
 }
 
 function startStream(w, cam) {
@@ -136,10 +155,11 @@ function startStream(w, cam) {
     case 'mp4': return playMp4(w, cam, rec);
     case 'hls': return playHls(w, cam, rec);
     case 'youtube': return playYoutube(w, cam, rec);
+    case 'iframe': return playIframe(w, cam, rec);
     default:
-      w.stage.innerHTML = `<div class="msg">Diese Kamera erlaubt keine Einbettung.<br>Sie öffnet sich beim Betreiber.<br><br>
-        <a class="btn" href="${esc(cam.page || cam.url)}" target="_blank" rel="noopener noreferrer">EXTERN ÖFFNEN ↗</a></div>`;
-      setStatus(w, 'EXTERN');
+      w.stage.innerHTML = `<div class="msg">Diese Kamera lässt sich nicht einbetten.<br>Sie wurde in einem eigenen Fenster geöffnet.<br><br>${extButtons()}</div>`;
+      wireExt(w, cam.url || cam.page);
+      setStatus(w, 'EIGENES FENSTER');
   }
 }
 
@@ -231,4 +251,15 @@ function playYoutube(w, cam, overlay) {
   w.stage.innerHTML = overlay;
   w.stage.prepend(f);
   setStatus(w, 'YOUTUBE LIVE');
+}
+
+function playIframe(w, cam, overlay) {
+  const f = document.createElement('iframe');
+  f.src = cam.url;
+  f.allow = 'autoplay; fullscreen; picture-in-picture';
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.allowFullscreen = true;
+  w.stage.innerHTML = overlay;
+  w.stage.prepend(f);
+  setStatus(w, 'PLAYER · bei leerem Bild ⧉ nutzen');
 }
