@@ -114,7 +114,7 @@ Der Status jedes Dienstes steht im Panel unter *Flugverkehr* (grün = ok, rot = 
 
 ## Automatische Aktualisierung
 
-GitHub Actions (`.github/workflows/pages.yml`) lädt **alle 6 Stunden** die Kameralisten neu und veröffentlicht die Seite.
+GitHub Actions (`.github/workflows/pages.yml`) lädt **alle 6 Stunden** Kameralisten und Satellitenbahnen neu, prüft einen Teil der Kameras auf Ausfall und veröffentlicht die Seite. Angestoßen wird das von der Flugdaten-Kette (`flights.yml`), weil GitHub in diesem Repo keine Zeitpläne startet: Ist der letzte erfolgreiche Seiten-Lauf älter als 6 Stunden, startet sie einen neuen.
 Dabei werden auch die Satellitenbahnen erneuert und ein Teil der Kameras auf Erreichbarkeit geprüft (pro Lauf ca. 4 Minuten, höchstens 4 Abrufe gleichzeitig je Server). Eine Kamera gilt erst als offline, wenn sie zweimal hintereinander 404/unbekannter Server bzw. dreimal anders fehlgeschlagen ist.
 Fällt eine Quelle aus, bleibt ihr letzter Stand erhalten. Im geöffneten Tool wird die Liste alle 30 Minuten neu geladen.
 Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen → Run workflow*.
