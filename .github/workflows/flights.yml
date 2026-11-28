@@ -6,7 +6,9 @@ name: Flugdaten-Schnappschuss
 # main bleibt sauber) und wird von der Seite über die GitHub-API geladen (CORS erlaubt, kaum Puffer).
 #
 # GitHub startet geplante Läufe oft verspätet. Darum sammelt jeder Lauf ca. 9 min lang alle 2 Minuten;
-# der nächste Lauf wartet in der Warteschlange (concurrency) und übernimmt nahtlos.
+# Jeder Lauf stößt gleich zu Beginn seinen Nachfolger an. Der wartet in der Warteschlange (concurrency,
+# höchstens ein wartender Lauf) und übernimmt nahtlos. Der Zeitplan ist nur die Reserve, falls die
+# Kette reißt – GitHub startet geplante Läufe oft spät oder (bei neuen Workflows) zunächst gar nicht.
 
 on:
   schedule:
@@ -15,6 +17,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # Nachfolger per workflow_dispatch anstoßen
 
 concurrency:
   group: flight-data
@@ -25,6 +28,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
+      - name: Nachfolger anstoßen (lückenlose Kette)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          waiting=$(gh run list -R "$GITHUB_REPOSITORY" --workflow flights.yml --status pending --json databaseId -q length 2>/dev/null || echo 0)
+          queued=$(gh run list -R "$GITHUB_REPOSITORY" --workflow flights.yml --status queued --json databaseId -q length 2>/dev/null || echo 0)
+          if [ "$waiting" = 0 ] && [ "$queued" = 0 ]; then gh workflow run flights.yml -R "$GITHUB_REPOSITORY" --ref main; else echo "Nachfolger wartet schon"; fi
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
