@@ -45,10 +45,27 @@ Nur offiziell öffentliche Kameras von Behörden und Betreibern, keine ungesiche
 | LTA über data.gov.sg | Singapur | Verkehrskameras (Bild) |
 | NYC DOT | New York City | Verkehrskameras (Bild, alle 3 s) |
 | Caltrans CCTV | Kalifornien | Livestreams (HLS) bzw. Bild |
+| Transport Department | Hongkong | Verkehrskameras (Bild) |
+| Waka Kotahi NZTA | Neuseeland | Verkehrskameras (Bild) |
+| Windy Webcams (optional) | weltweit | Webcam-Player; braucht kostenlosen Schlüssel als Secret `WINDY_API_KEY` |
 | Autobahn GmbH des Bundes | Deutschland | Webcams (die API liefert derzeit keine Kameras, wird aber weiter abgefragt) |
+| OpenStreetMap (Overpass) | weltweit | alle in OSM eingetragenen Webcam-Links, viele davon in Deutschland |
+| foto-webcam.eu | Alpen (DE/AT/IT/CH) | hochauflösende Bergkameras |
+| 511-Portale (24 Stück) | USA, Kanada | Verkehrskameras, teils HLS |
+| WSDOT, Oregon TripCheck, Iowa DOT, DriveBC | USA, Kanada | Verkehrskameras |
+| Vegagerðin | Island | Straßenkameras |
+| Live Traffic NSW | Australien | Verkehrskameras |
+| USGS HIVIS, Iowa Mesonet | USA | Fluss- und Wetterkameras |
+| Weathernews | Japan | Live-Kameras |
 | `data/curated.json` | weltweit | eigene, kuratierte Einträge (z. B. YouTube-Livestreams) |
 
-Manche Betreiber erlauben kein Einbetten. Dann zeigt das Fenster ein Standbild oder einen Button *Extern öffnen*.
+Manche Betreiber erlauben kein Einbetten. Solche Kameras öffnen sich beim Klick direkt in einem eigenen kleinen Browserfenster (Popups für die Seite erlauben). Jedes Kamerafenster hat außerdem ⧉ (eigenes Fenster) und ↗ (neuer Tab).
+
+### Windy-Schlüssel einrichten (optional, sehr viele Webcams weltweit)
+
+1. Kostenlos registrieren auf https://api.windy.com/keys und einen Schlüssel für die *Webcams API* erzeugen.
+2. Im Repo: *Settings → Secrets and variables → Actions → New repository secret*, Name `WINDY_API_KEY`, Wert = Schlüssel.
+3. *Actions → Run workflow*. Der Schlüssel bleibt in GitHub und wird nie an den Browser ausgeliefert.
 
 ## Flugdaten
 

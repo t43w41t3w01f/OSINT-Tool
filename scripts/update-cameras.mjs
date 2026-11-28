@@ -9,7 +9,7 @@
  *
  * Kamera-Format:
  *   { id, name, lat, lon, country, source, type, url, still?, page?, refresh? }
- *   type: "image" (Standbild, wird neu geladen) | "mp4" | "hls" | "youtube" | "sg-lta" | "link"
+ *   type: "image" (Standbild, wird neu geladen) | "mp4" | "hls" | "youtube" | "iframe" | "sg-lta" | "link"
  */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -18,31 +18,13 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'data', 'cameras.json');
 const CURATED = join(ROOT, 'data', 'curated.json');
-const UA = 'osint-globus/0.1 (+https://github.com/t43w41t3w01f/OSINT-Tool)';
-const TIMEOUT_MS = 30000;
-
-async function getJson(url, headers = {}) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      signal: ctrl.signal,
-      headers: { 'User-Agent': UA, 'Accept': 'application/json', ...headers },
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status} für ${url}`);
-    return await res.json();
-  } finally {
-    clearTimeout(t);
-  }
-}
-
-const num = (v) => (v === null || v === undefined || v === '' ? NaN : Number(v));
-const validCoord = (lat, lon) =>
-  Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
+import { getJson, getText, num, validCoord, pool } from './lib.mjs';
+import { WORLD_SOURCES, WORLD_META } from './sources-world.mjs';
 
 // ---------------------------------------------------------------- Quellen
 
 const SOURCES = {
+  ...WORLD_SOURCES,
   /** Finnland: Fintraffic Digitraffic Wetterkameras (offene Daten, CC BY 4.0) */
   async digitraffic() {
     const data = await getJson('https://tie.digitraffic.fi/api/weathercam/v1/stations', {
@@ -162,6 +144,104 @@ const SOURCES = {
     return out;
   },
 
+  /** Hongkong: Transport Department Verkehrskameras (data.gov.hk, offene Daten) */
+  async hongkong() {
+    const xml = await getText('https://static.data.gov.hk/td/traffic-snapshot-images/code/Traffic_Camera_Locations_En.xml');
+    const tag = (block, name) => (block.match(new RegExp(`<${name}>([^<]*)</${name}>`)) || [])[1]?.trim();
+    const out = [];
+    for (const block of xml.split(/<image>/).slice(1)) {
+      const lat = num(tag(block, 'latitude')), lon = num(tag(block, 'longitude'));
+      const key = tag(block, 'key');
+      const url = tag(block, 'url') || (key && `https://tdcctv.data.one.gov.hk/${key}.JPG`);
+      if (!validCoord(lat, lon) || !url) continue;
+      out.push({
+        id: `hk-${key}`,
+        name: [tag(block, 'district'), tag(block, 'description')].filter(Boolean).join(' · ') || key,
+        lat, lon, country: 'HK',
+        type: 'image', url, refresh: 120,
+        page: 'https://www.td.gov.hk/en/transport_in_hong_kong/its/its_achievements/traffic_snapshot_images/index.html',
+      });
+    }
+    return out;
+  },
+
+  /** Neuseeland: Waka Kotahi NZTA Verkehrskameras (trafficnz.info) */
+  async newzealand() {
+    const data = await getJson('https://trafficnz.info/service/traffic/rest/4/cameras/all');
+    // Struktur generisch durchsuchen: Objekte mit Koordinaten und Bild-URL
+    const out = [];
+    const walk = (o) => {
+      if (Array.isArray(o)) return o.forEach(walk);
+      if (!o || typeof o !== 'object') return;
+      const lat = num(o.latitude ?? o.lat), lon = num(o.longitude ?? o.lon ?? o.lng);
+      let img = o.imageUrl || o.imageURL || o.image || o.url;
+      if (validCoord(lat, lon) && typeof img === 'string') {
+        if (img.startsWith('/')) img = 'https://trafficnz.info' + img;
+        if (/^https?:/.test(img)) {
+          out.push({
+            id: `nz-${o.id ?? o.name ?? out.length}`,
+            name: [o.region?.name || o.region, o.name || o.description].filter((x) => typeof x === 'string').join(' · ') || `NZTA ${o.id}`,
+            lat, lon, country: 'NZ',
+            type: 'image', url: img, refresh: 60,
+            page: 'https://www.journeys.nzta.govt.nz/traffic-cameras',
+          });
+        }
+        return;
+      }
+      Object.values(o).forEach(walk);
+    };
+    walk(data);
+    return out;
+  },
+
+  /**
+   * Weltweit: Windy Webcams API v3 (kostenloser Schlüssel nötig, liegt nur als
+   * GitHub-Secret WINDY_API_KEY vor und landet nie im Browser).
+   */
+  async windy() {
+    const key = process.env.WINDY_API_KEY;
+    if (!key) {
+      console.log('  windy: kein WINDY_API_KEY gesetzt, Quelle übersprungen (optional)');
+      return [];
+    }
+    const H = { 'x-windy-api-key': key };
+    const base = 'https://api.windy.com/webcams/api/v3';
+    const countries = await getJson(`${base}/countries?lang=de`, H);
+    const codes = (Array.isArray(countries) ? countries : countries.countries || []).map((c) => c.code).filter(Boolean);
+    if (!codes.length) throw new Error('keine Länderliste');
+    const out = [];
+    const seen = new Set();
+    await pool(codes, 4, async (cc) => {
+      for (let offset = 0; offset < 1000; offset += 50) {
+        let data;
+        try {
+          data = await getJson(`${base}/webcams?lang=de&limit=50&offset=${offset}&countries=${cc}&include=location,player,urls`, H);
+        } catch {
+          break;
+        }
+        const cams = data.webcams || [];
+        for (const w of cams) {
+          const l = w.location || {};
+          const lat = num(l.latitude), lon = num(l.longitude);
+          if (!validCoord(lat, lon) || seen.has(w.webcamId) || (w.status && w.status !== 'active')) continue;
+          seen.add(w.webcamId);
+          const player = w.player?.live || w.player?.day;
+          const page = w.urls?.detail || `https://www.windy.com/webcams/${w.webcamId}`;
+          out.push({
+            id: `windy-${w.webcamId}`,
+            name: [l.city, w.title].filter(Boolean).join(' · ') || String(w.webcamId),
+            lat, lon, country: l.country_code || cc,
+            type: player ? 'iframe' : 'link',
+            url: player || page,
+            page,
+          });
+        }
+        if (cams.length < 50 || offset + 50 >= (data.total ?? 0)) break;
+      }
+    });
+    return out;
+  },
+
   /** Deutschland: Autobahn GmbH des Bundes – Webcams (verkehr.autobahn.de) */
   async autobahn() {
     const { roads = [] } = await getJson('https://verkehr.autobahn.de/o/autobahn/');
@@ -196,12 +276,16 @@ const SOURCES = {
 };
 
 export const SOURCE_META = {
+  ...WORLD_META,
   digitraffic: { label: 'Finnland · Digitraffic', license: 'CC BY 4.0 Fintraffic' },
   tfl: { label: 'London · TfL JamCams', license: 'TfL Open Data' },
   singapore: { label: 'Singapur · LTA', license: 'Singapore Open Data Licence' },
   nycdot: { label: 'New York · NYC DOT', license: 'NYC DOT' },
   caltrans: { label: 'Kalifornien · Caltrans', license: 'Caltrans' },
   autobahn: { label: 'Deutschland · Autobahn GmbH', license: 'Autobahn GmbH des Bundes' },
+  hongkong: { label: 'Hongkong · Transport Dept.', license: 'DATA.GOV.HK' },
+  newzealand: { label: 'Neuseeland · NZTA', license: 'Waka Kotahi NZTA' },
+  windy: { label: 'Weltweit · Windy Webcams', license: 'Windy.com Webcams' },
   curated: { label: 'Kuratiert · Livestreams', license: 'jeweilige Betreiber' },
 };
 
@@ -279,7 +363,13 @@ async function main() {
   const seen = new Set();
   cameras = cameras
     .filter((c) => (seen.has(c.id) ? false : seen.add(c.id)))
-    .map((c) => ({ ...c, lat: Math.round(c.lat * 1e5) / 1e5, lon: Math.round(c.lon * 1e5) / 1e5 }));
+    .map((c) => {
+      const o = { ...c, lat: Math.round(c.lat * 1e5) / 1e5, lon: Math.round(c.lon * 1e5) / 1e5 };
+      if (o.page === o.url) delete o.page;
+      if (o.still === o.url) delete o.still;
+      if (!o.country) delete o.country;
+      return o;
+    });
 
   const result = { generated: new Date().toISOString(), count: cameras.length, sources, cameras };
   await mkdir(dirname(OUT), { recursive: true });
