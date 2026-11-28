@@ -193,28 +193,6 @@ const SOURCES = {
     }
     return out;
   },
-
-  /** Ontario (Kanada): 511ON Verkehrskameras */
-  async ontario511() {
-    const data = await getJson('https://511on.ca/api/v2/get/cameras?format=json&lang=en');
-    const out = [];
-    for (const c of data || []) {
-      const lat = num(c.Latitude), lon = num(c.Longitude);
-      if (!validCoord(lat, lon)) continue;
-      const views = (c.Views || []).filter((v) => v.Url && v.Status !== 'Disabled');
-      if (!views.length) continue;
-      out.push({
-        id: `on-${c.Id}`,
-        name: [c.Roadway, c.Location].filter(Boolean).join(' · ') || `511ON ${c.Id}`,
-        lat, lon, country: 'CA',
-        type: 'image',
-        url: views[0].Url,
-        refresh: 60,
-        page: 'https://511on.ca/',
-      });
-    }
-    return out;
-  },
 };
 
 export const SOURCE_META = {
@@ -224,7 +202,6 @@ export const SOURCE_META = {
   nycdot: { label: 'New York · NYC DOT', license: 'NYC DOT' },
   caltrans: { label: 'Kalifornien · Caltrans', license: 'Caltrans' },
   autobahn: { label: 'Deutschland · Autobahn GmbH', license: 'Autobahn GmbH des Bundes' },
-  ontario511: { label: 'Ontario · 511ON', license: 'Ontario 511' },
   curated: { label: 'Kuratiert · Livestreams', license: 'jeweilige Betreiber' },
 };
 
@@ -273,7 +250,8 @@ async function main() {
       const t0 = Date.now();
       try {
         const list = (await SOURCES[name]()).map((c) => ({ ...c, source: name }));
-        if (!list.length) throw new Error('0 Kameras geliefert');
+        // Leere Antwort nur dann als Fehler werten, wenn es vorher Kameras gab
+        if (!list.length && prevBySource[name]?.length) throw new Error('0 Kameras geliefert');
         sources[name] = { ...SOURCE_META[name], status: 'ok', count: list.length, updated: new Date().toISOString() };
         cameras.push(...list);
         console.log(`✓ ${name.padEnd(12)} ${String(list.length).padStart(5)} Kameras  (${Date.now() - t0} ms)`);

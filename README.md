@@ -42,8 +42,7 @@ Nur offiziell öffentliche Kameras von Behörden und Betreibern, keine ungesiche
 | LTA über data.gov.sg | Singapur | Verkehrskameras (Bild) |
 | NYC DOT | New York City | Verkehrskameras (Bild, alle 3 s) |
 | Caltrans CCTV | Kalifornien | Livestreams (HLS) bzw. Bild |
-| Autobahn GmbH des Bundes | Deutschland | Webcams |
-| 511ON | Ontario, Kanada | Verkehrskameras (Bild) |
+| Autobahn GmbH des Bundes | Deutschland | Webcams (die API liefert derzeit keine Kameras, wird aber weiter abgefragt) |
 | `data/curated.json` | weltweit | eigene, kuratierte Einträge (z. B. YouTube-Livestreams) |
 
 Manche Betreiber erlauben kein Einbetten. Dann zeigt das Fenster ein Standbild oder einen Button *Extern öffnen*.
