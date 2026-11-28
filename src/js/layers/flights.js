@@ -11,7 +11,7 @@
 import { MovingLayer, distance } from './base.js';
 import { vehicleIcon } from '../icons.js';
 import { log } from '../log.js';
-import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list, proxy, detectProxy, HUBS, SNAPSHOT, fromSnapshot } from '../flights/providers.js';
+import { READSB, OPENSKY, status, getJSON, track, available, fromReadsb, fromOpenSky, list, proxy, detectProxy, HUBS, fromSnapshot, fetchSnapshot } from '../flights/providers.js';
 import { findAircraft } from '../flights/lookup.js';
 import { openFlightWindow } from '../flights/window.js';
 
@@ -23,8 +23,8 @@ const OPENSKY_MIN = 120e3;
 const MIL_EVERY = 60e3;
 const SELECTED_EVERY = 3e3;
 const MAX_INFLIGHT = 2;
-const SNAPSHOT_EVERY = 60e3;     // ms – GitHub-Schnappschuss neu laden
-const SNAPSHOT_TTL = 900;       // s – so lange bleibt ein Flugzeug ohne neue Meldung stehen
+const SNAPSHOT_EVERY = 40e3;     // ms – nachsehen, ob es einen neuen Schnappschuss gibt (304 kostet nichts)
+const SNAPSHOT_TTL = 3600;      // s – Obergrenze; wer im neuen Schnappschuss fehlt, verschwindet sofort
 
 
 const ALT_STOPS = [ // Höhe (ft) → Farbe
@@ -282,13 +282,17 @@ export class FlightLayer extends MovingLayer {
   /** Lädt den von GitHub Actions erzeugten Schnappschuss (raw.githubusercontent.com, CORS erlaubt). */
   async _loadSnapshot() {
     try {
-      const d = await track('snapshot', () => getJSON(SNAPSHOT.url(), { timeout: 30000 }));
+      const d = await track('snapshot', fetchSnapshot);
+      if (this.snapshotInfo && d.t === this.snapshotInfo.t) return; // unverändert
       if (!Array.isArray(d.ac) || !Array.isArray(d.fields)) throw new Error('unbekanntes Format');
       const nowS = Date.now() / 1000;
       const items = d.ac.map((r) => fromSnapshot(r, d.fields, nowS));
       const first = !this.snapshotInfo;
       this.snapshotInfo = { t: d.t, generated: d.generated, count: d.count, sources: d.sources };
       this._ingest(items, SNAPSHOT_TTL, 'snapshot');
+      // Schnappschuss ist vollständig: wer fehlt, ist gelandet oder außer Reichweite
+      const ids = new Set(items.filter(Boolean).map((it) => it.id));
+      for (const [id, o] of this.objects) if (!ids.has(id) && id !== this.selectedId) o.expires = 0;
       if (first) log(`GitHub-Schnappschuss: ${items.filter(Boolean).length.toLocaleString('de-DE')} Flugzeuge, Stand vor ${Math.max(0, Math.round((nowS - d.t) / 60))} min`);
     } catch (e) {
       // Fehlschlag: in einer Minute wieder versuchen (track sperrt nach Fehlern ohnehin exponentiell)

@@ -51,14 +51,37 @@ export const OPENSKY = {
 };
 
 /**
- * Schnappschuss für die Web-Version: GitHub Actions (.github/workflows/flights.yml) sammelt alle paar
- * Minuten OpenSky + adsb.lol + adsb.fi und legt das Ergebnis auf den Zweig "flight-data".
- * raw.githubusercontent.com erlaubt CORS – also ohne Server oder Proxy abrufbar, nur mit Verzögerung.
+ * Schnappschuss für die Web-Version: GitHub Actions (.github/workflows/flights.yml) sammelt alle
+ * 2 Minuten OpenSky + adsb.lol + adsb.fi und legt das Ergebnis auf den Zweig "flight-data".
+ * Abruf über die GitHub-API (CORS erlaubt, nur 60 s Puffer, 60 Abrufe/h je IP; unveränderte Antworten
+ * per ETag/304 zählen nicht). Ersatzweg raw.githubusercontent.com puffert bis zu 5 min.
  */
+const REPO = 't43w41t3w01f/OSINT-Tool';
 export const SNAPSHOT = {
-  id: 'snapshot', label: 'GitHub-Schnappschuss', home: 'https://github.com/t43w41t3w01f/OSINT-Tool/tree/flight-data',
-  url: () => `https://raw.githubusercontent.com/t43w41t3w01f/OSINT-Tool/flight-data/flights.json?t=${Math.floor(Date.now() / 60000)}`,
+  id: 'snapshot', label: 'GitHub-Schnappschuss', home: `https://github.com/${REPO}/tree/flight-data`,
+  api: `https://api.github.com/repos/${REPO}/contents/flights.json?ref=flight-data`,
+  raw: `https://raw.githubusercontent.com/${REPO}/flight-data/flights.json`,
+  every: 120, // s – Ziel-Abstand zwischen zwei Schnappschüssen (für den Zähler)
 };
+
+/** Holt den Schnappschuss; fällt bei API-Limit (403/429) auf raw.githubusercontent.com zurück. */
+let snapApiBlockedUntil = 0;
+export async function fetchSnapshot() {
+  if (Date.now() > snapApiBlockedUntil) {
+    try {
+      const res = await fetch(SNAPSHOT.api, { headers: { Accept: 'application/vnd.github.raw' }, cache: 'no-cache', signal: AbortSignal.timeout(30000) });
+      if (res.ok) return await res.json();
+      if (res.status === 403 || res.status === 429) {
+        const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000;
+        snapApiBlockedUntil = reset > Date.now() ? reset : Date.now() + 15 * 60e3;
+      } else throw new Error(`HTTP ${res.status}`);
+    } catch (e) {
+      if (e.name === 'TimeoutError') throw new Error('Zeitüberschreitung');
+      if (!(e instanceof TypeError)) throw e;
+    }
+  }
+  return getJSON(SNAPSHOT.raw, { timeout: 30000 });
+}
 
 /** Zeile aus flights.json (fields + ac) → internes Format. */
 export function fromSnapshot(row, fields, nowS = Date.now() / 1000) {

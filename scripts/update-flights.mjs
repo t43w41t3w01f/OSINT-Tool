@@ -4,8 +4,8 @@
 //
 //   node scripts/update-flights.mjs <ausgabe.json> [--opensky]
 //
-// --opensky: ganze Welt von OpenSky holen (≈ 4 Credits) und zwischenspeichern; ohne den Schalter
-// wird der zwischengespeicherte Stand weiterverwendet (OpenSky-Limit schonen).
+// --opensky: ganze Welt von OpenSky holen (≈ 4 Credits), aber nur wenn der Zwischenspeicher älter als
+// 14 min ist (anonym ca. 400 Credits/Tag). Sonst wird der zwischengespeicherte Stand weiterverwendet.
 // Zusätzlich jedes Mal: Militär weltweit + 48 Drehkreuze à 250 NM über adsb.lol / adsb.fi
 // (liefern Kennzeichen und Typ). Ergebnis: kompakte Datei mit einer Zeile pro Flugzeug.
 import { readFile, writeFile } from 'node:fs/promises';
@@ -38,7 +38,9 @@ const put = (it, prio) => {
 const strip = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ''));
 
 // 1) OpenSky (ganze Welt)
-if (useOpenSky) {
+let cacheAge = Infinity;
+try { cacheAge = nowS() - JSON.parse(await readFile(CACHE, 'utf8')).time; } catch { /* keiner da */ }
+if (useOpenSky && cacheAge > 14 * 60) {
   try {
     const d = await getJSON(OPENSKY.all(), 45000);
     await writeFile(CACHE, JSON.stringify(d));

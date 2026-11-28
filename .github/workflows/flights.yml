@@ -1,11 +1,12 @@
 name: Flugdaten-Schnappschuss
 
-# Sammelt alle paar Minuten weltweite Flugdaten (OpenSky, adsb.lol, adsb.fi) für die Web-Version.
+# Sammelt alle 2 Minuten weltweite Flugdaten (OpenSky, adsb.lol, adsb.fi) für die Web-Version.
 # Der Browser auf github.io darf diese Dienste nicht direkt abfragen (CORS), die GitHub-Server schon.
 # Ergebnis landet als einzelner Commit auf dem Zweig "flight-data" (wird jedes Mal ersetzt,
-# main bleibt sauber) und wird von der Seite über raw.githubusercontent.com geladen.
+# main bleibt sauber) und wird von der Seite über die GitHub-API geladen (CORS erlaubt, kaum Puffer).
 #
-# GitHub startet geplante Läufe oft verspätet. Darum sammelt jeder Lauf mehrmals hintereinander.
+# GitHub startet geplante Läufe oft verspätet. Darum sammelt jeder Lauf ca. 9 min lang alle 2 Minuten;
+# der nächste Lauf wartet in der Warteschlange (concurrency) und übernimmt nahtlos.
 
 on:
   schedule:
@@ -22,7 +23,7 @@ concurrency:
 jobs:
   snapshot:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,19 +42,23 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # OpenSky anonym: ca. 400 Credits/Tag, Weltabfrage = 4 → höchstens alle 15 min
-          for i in 1 2 3 4; do
-            start=$(date +%s)
-            flag=""
-            if [ "$i" = 1 ] && [ $(( $(date +%M | sed 's/^0//') % 15 )) -lt 5 ]; then flag="--opensky"; fi
-            node scripts/update-flights.mjs out/flights.json $flag || { echo "Sammeln fehlgeschlagen"; continue; }
-            if [ "$i" = 1 ]; then
-              node -e 'const d=require("./out/flights.json");console.log(`### Flugdaten: ${d.count} Flugzeuge\n\n\`\`\`\n${JSON.stringify(d.sources,null,1)}\n\`\`\``)' >> "$GITHUB_STEP_SUMMARY"
+          # Alle 2 Minuten ein Schnappschuss, bis kurz bevor der nächste geplante Lauf übernimmt.
+          # OpenSky nur, wenn dessen Zwischenspeicher älter als 14 min ist (Limit ca. 400 Credits/Tag).
+          end=$(( $(date +%s) + 9 * 60 ))
+          i=0
+          while :; do
+            i=$((i + 1)); start=$(date +%s)
+            node scripts/update-flights.mjs out/flights.json --opensky || echo "Sammeln fehlgeschlagen"
+            if [ -f out/flights.json ]; then
+              if [ "$i" = 1 ]; then
+                node -e 'const d=require("./out/flights.json");console.log(`### Flugdaten: ${d.count} Flugzeuge\n\n\`\`\`\n${JSON.stringify(d.sources,null,1)}\n\`\`\``)' >> "$GITHUB_STEP_SUMMARY"
+              fi
+              # Einzelner Commit ohne Vorgänger → Zweig wächst nicht
+              tree=$(GIT_INDEX_FILE=/tmp/idx sh -c 'git read-tree --empty && git update-index --add --cacheinfo 100644,$(git hash-object -w out/flights.json),flights.json && { [ -f out/opensky-cache.json ] && git update-index --add --cacheinfo 100644,$(git hash-object -w out/opensky-cache.json),opensky-cache.json || true; } && git write-tree')
+              commit=$(git commit-tree "$tree" -m "Flugdaten $(date -u +%FT%TZ)")
+              for try in 1 2 3; do git push -q -f origin "$commit:refs/heads/flight-data" && break || sleep $((try * 5)); done
             fi
-            # Einzelner Commit ohne Vorgänger → Zweig wächst nicht
-            tree=$(GIT_INDEX_FILE=/tmp/idx sh -c 'git read-tree --empty && git update-index --add --cacheinfo 100644,$(git hash-object -w out/flights.json),flights.json && { [ -f out/opensky-cache.json ] && git update-index --add --cacheinfo 100644,$(git hash-object -w out/opensky-cache.json),opensky-cache.json || true; } && git write-tree')
-            commit=$(git commit-tree "$tree" -m "Flugdaten $(date -u +%FT%TZ)")
-            for try in 1 2 3; do git push -f origin "$commit:refs/heads/flight-data" && break || sleep $((try * 5)); done
-            [ "$i" = 4 ] && break
-            wait=$(( 75 - ($(date +%s) - start) )); [ $wait -gt 0 ] && sleep $wait
+            next=$(( start + 120 ))
+            [ $next -ge $end ] && break
+            now=$(date +%s); [ $next -gt $now ] && sleep $(( next - now ))
           done

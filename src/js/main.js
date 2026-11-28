@@ -3,7 +3,7 @@ import { Globe } from './globe.js';
 import { CameraLayer } from './layers/cameras.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
-import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy } from './flights/providers.js';
+import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy, SNAPSHOT } from './flights/providers.js';
 import { uiIcon, COLORS } from './icons.js';
 import { log } from './log.js';
 import { startRain } from './rain.js';
@@ -109,6 +109,31 @@ function renderSnapshotPanel(fl, box) {
     row.children[1].textContent = labels[id] || id;
     box.append(row);
   }
+}
+
+/** Kleiner Zähler unten rechts: Sekunden bis zum nächsten erwarteten Schnappschuss (Ziel 120 s). */
+function startSnapshotClock(fl) {
+  const box = $('#fl-clock'), val = box.querySelector('.val'), lbl = box.querySelector('.lbl'), bar = box.querySelector('.bar i');
+  const every = SNAPSHOT.every;
+  setInterval(() => {
+    const info = fl.snapshot && fl.visible ? fl.snapshotInfo : null;
+    box.hidden = !info;
+    if (!info) return;
+    const age = Math.max(0, Date.now() / 1000 - info.t);
+    const left = Math.round(every - age);
+    const late = left < 0;
+    box.classList.toggle('late', late);
+    if (!late) {
+      lbl.textContent = '✈ NÄCHSTE DATEN IN';
+      val.textContent = `${left} s`;
+      bar.style.width = `${(left / every) * 100}%`;
+    } else {
+      const m = Math.floor(age / 60), sec = String(Math.floor(age % 60)).padStart(2, '0');
+      lbl.textContent = '✈ DATEN VON VOR';
+      val.textContent = `${m}:${sec} min · WARTE AUF GITHUB`;
+      bar.style.width = '100%';
+    }
+  }, 1000);
 }
 
 function wireFlightFilters(fl) {
@@ -278,6 +303,7 @@ function startClock() {
   wireView(globe);
   wireSearch(globe, cams, flights, airports);
   wireFlightFilters(flights);
+  startSnapshotClock(flights);
   wireAddCam(globe, cams);
 
   log('System bereit. Klick auf ein Kamera-Symbol öffnet den Livestream, Klick auf ein Flugzeug zeigt Flugdaten.');

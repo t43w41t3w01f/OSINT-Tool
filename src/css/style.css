@@ -211,3 +211,14 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
 .proxy-row input { font-size: 11px; padding: 3px 5px; }
 .proxy-row { margin: 4px 0 6px; }
 .proxy-row .btn { flex: 0 0 auto; padding: 2px 8px; }
+
+/* ---------- Zähler Flugdaten-Schnappschuss ---------- */
+#fl-clock { position: fixed; right: 10px; bottom: 10px; z-index: 10; padding: 4px 8px 6px; font-size: 11px; min-width: 170px; text-align: right; }
+#fl-clock[hidden] { display: none; }
+#fl-clock .lbl { color: var(--g-dim); }
+#fl-clock .val { color: var(--g); text-shadow: 0 0 6px var(--g-glow); font-variant-numeric: tabular-nums; }
+#fl-clock .bar { display: block; height: 2px; margin-top: 4px; background: var(--g-dark); position: relative; }
+#fl-clock .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--g); box-shadow: 0 0 4px var(--g-glow); }
+#fl-clock.late .val, #fl-clock.late .lbl { color: var(--amber); }
+#fl-clock.late .bar i { background: var(--amber); }
+@media (max-width: 760px) { #fl-clock { bottom: auto; top: 36px; } }
