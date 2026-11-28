@@ -39,7 +39,15 @@ async function main() {
   const errors = [];
   for (const [group, label] of GROUPS) {
     try {
-      const list = await getJson(BASE + group, {}, { timeout: 60000 });
+      let list;
+      for (let attempt = 1; ; attempt++) {
+        try { list = await getJson(BASE + group, {}, { timeout: 60000 }); break; } catch (e) {
+          const why = e.cause?.code || e.cause?.message || e.message;
+          if (attempt >= (errors.length ? 1 : 3)) throw new Error(why); // nach einem Totalausfall nicht ewig warten
+          console.warn(`CelesTrak ${group}: Versuch ${attempt} fehlgeschlagen (${why}), neuer Versuch in 20 s`);
+          await new Promise((r) => setTimeout(r, 20000));
+        }
+      }
       if (!Array.isArray(list)) throw new Error('keine Liste');
       for (const o of list) {
         all.set(o.NORAD_CAT_ID, o);
