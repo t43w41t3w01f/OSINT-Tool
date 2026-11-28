@@ -1,0 +1,6 @@
+# Cloudflare Workers Builds: deployt die Flugdaten-Weiterleitung aus diesem Repository.
+# "name" muss dem Worker-Namen im Cloudflare-Dashboard entsprechen.
+name = "osint-tool"
+main = "proxy/cloudflare-worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true

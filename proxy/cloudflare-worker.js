@@ -1,0 +1,33 @@
+// Cloudflare-Worker als kostenlose Daten-Weiterleitung für die GitHub-Pages-Version.
+// Nötig, weil adsb.lol, adsb.fi, airplanes.live und OpenSky keine Abrufe direkt aus fremden Webseiten erlauben (CORS).
+//
+// Einrichtung (einmalig, ca. 5 Minuten, kostenlos – Free-Plan: 100.000 Anfragen/Tag):
+//  1. https://dash.cloudflare.com → Konto anlegen → "Workers & Pages" → "Create" → "Create Worker"
+//  2. Namen vergeben (z. B. osint-proxy) → "Deploy" → "Edit code"
+//  3. Diesen Dateiinhalt komplett einfügen → "Deploy"
+//  4. Die Worker-Adresse (https://osint-proxy.<name>.workers.dev) im Globus unter
+//     [ FLUGVERKEHR ] → "Proxy" eintragen.
+// Nur die unten gelisteten Dienste werden weitergeleitet – kein offener Proxy.
+
+const ALLOWED_HOSTS = ['api.adsb.lol', 'api.airplanes.live', 'opendata.adsb.fi', 'opensky-network.org', 'api.adsbdb.com', 'api.planespotters.net'];
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    if (url.pathname.endsWith('/ping')) return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json', ...CORS } });
+    let target;
+    try { target = new URL(url.searchParams.get('url')); } catch { return new Response('url fehlt', { status: 400, headers: CORS }); }
+    if (target.protocol !== 'https:' || !ALLOWED_HOSTS.includes(target.hostname)) return new Response('Ziel nicht erlaubt', { status: 403, headers: CORS });
+    const up = await fetch(target, {
+      method: request.method === 'POST' ? 'POST' : 'GET',
+      body: request.method === 'POST' ? await request.text() : undefined,
+      headers: { 'User-Agent': 'osint-globus/0.2 (cloudflare worker)', Accept: 'application/json', ...(request.method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+    });
+    const h = new Headers(CORS);
+    h.set('Content-Type', up.headers.get('content-type') || 'application/json');
+    h.set('Cache-Control', 'no-store');
+    return new Response(up.body, { status: up.status, headers: h });
+  },
+};

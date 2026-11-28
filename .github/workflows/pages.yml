@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '17 */6 * * *'   # alle 6 Stunden neue Kameraliste
   workflow_dispatch:
+    inputs:
+      proxy_url:
+        description: 'Optional: Adresse eines Cloudflare-Workers zum Testen der Flugdaten-Weiterleitung'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -42,6 +47,17 @@ jobs:
             const top = Object.entries(cc).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => k + ":" + v).join(" ");
             console.log(["### Kameras: " + d.count, "", "Typen: " + JSON.stringify(types) + " · Dateigröße: " + (require("fs").statSync("./data/cameras.json").size/1e6).toFixed(1) + " MB", "", "Länder: " + top, "", "Im Bereich Deutschland (grob): " + d.cameras.filter((c) => c.lat > 47.2 && c.lat < 55.1 && c.lon > 5.8 && c.lon < 15.1).length, "", "| Quelle | Status | Anzahl | Fehler |", "|---|---|---|---|", ...rows].join("\n"));
           ' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Flugdaten-Dienste prüfen (CORS, Erreichbarkeit)
+        continue-on-error: true
+        env:
+          CHECK_ORIGIN: https://${{ github.repository_owner }}.github.io
+          TEST_PROXY: ${{ github.event.inputs.proxy_url }}
+        run: |
+          node scripts/check-apis.mjs
+          node scripts/serve.mjs & sleep 2
+          PROXY_BASE=http://localhost:8080/proxy node scripts/check-apis.mjs
+          kill %1 || true
+          if [ -n "$TEST_PROXY" ]; then PROXY_BASE="${TEST_PROXY%/}" node scripts/check-apis.mjs; fi
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
