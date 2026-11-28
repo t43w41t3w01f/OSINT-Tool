@@ -1,7 +1,10 @@
 // Cloudflare-Worker als kostenlose Daten-Weiterleitung für die GitHub-Pages-Version.
 // Nötig, weil adsb.lol, adsb.fi, airplanes.live und OpenSky keine Abrufe direkt aus fremden Webseiten erlauben (CORS).
 //
-// Einrichtung (einmalig, ca. 5 Minuten, kostenlos – Free-Plan: 100.000 Anfragen/Tag):
+// Variante A – mit dem GitHub-Repo verbunden (Workers Builds): wrangler.toml im Repo baut die Seite
+// und diesen Worker gemeinsam; Seite und Weiterleitung laufen dann unter derselben Adresse, ohne Eintrag im Panel.
+//
+// Variante B – Code von Hand einfügen (einmalig, ca. 5 Minuten, kostenlos – Free-Plan: 100.000 Anfragen/Tag):
 //  1. https://dash.cloudflare.com → Konto anlegen → "Workers & Pages" → "Create" → "Create Worker"
 //  2. Namen vergeben (z. B. osint-proxy) → "Deploy" → "Edit code"
 //  3. Diesen Dateiinhalt komplett einfügen → "Deploy"
@@ -18,8 +21,11 @@ const ALLOWED_HOSTS = ['api.adsb.lol', 'api.airplanes.live', 'opendata.adsb.fi',
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
+    const isProxy = url.pathname === '/ping' || url.pathname === '/proxy/ping' || url.searchParams.has('url') && (url.pathname === '/' || url.pathname === '/proxy');
+    // Alles andere: die Seite selbst (dist/), falls der Worker mit wrangler.toml aus dem Repo gebaut wurde
+    if (!isProxy && env?.ASSETS) return env.ASSETS.fetch(request);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     // Kameras: …/cam?url=… (Bilder, Videos, HLS – nur Hosts aus der Kameraliste)
     if (url.pathname.endsWith('/cam')) return handleCam(request, { selfBase: `${url.origin}${url.pathname}` });
