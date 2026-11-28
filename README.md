@@ -84,6 +84,7 @@ Alle Abfragen laufen direkt aus dem Browser an kostenlose Community-Netze, ohne 
 adsb.lol, adsb.fi, airplanes.live und OpenSky liefern Daten, erlauben aber keine Abrufe **direkt aus einer fremden Webseite** (geprüft im Workflow, Schritt *Flugdaten-Dienste prüfen*). Deshalb gibt es eine kleine Weiterleitung, die nur diese Dienste abruft:
 
 - **Lokal (`start.cmd` / `npm start`)**: eingebaut in `scripts/serve.mjs`, nichts zu tun. Panel zeigt *DATENWEG: lokaler Server ✓*.
+- **Cloudflare (mit dem Repo verbunden)**: `wrangler.toml` baut Seite + Weiterleitung als *einen* Worker. Die Worker-Adresse ist dann die komplette App, Flugdaten laufen automatisch.
 - **GitHub Pages**: einmalig einen kostenlosen Cloudflare-Worker anlegen (Anleitung oben in `proxy/cloudflare-worker.js`, ca. 5 Minuten, 100.000 Anfragen/Tag frei) und dessen Adresse im Panel unter *FLUGVERKEHR → Proxy-URL* eintragen. Ohne Worker bleiben in der Web-Version nur Routen und Fotos verfügbar, keine Positionen.
 
 Die Weiterleitung leitet nur an die freigegebenen Flugdaten-Dienste weiter (kein offener Proxy).
