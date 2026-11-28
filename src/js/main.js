@@ -1,9 +1,11 @@
 // Einstiegspunkt: Bootsequenz, Globus, Ebenen und Bedienfeld.
 import { Globe } from './globe.js';
 import { CameraLayer } from './layers/cameras.js';
-import { ComingSoonLayer } from './layers/placeholder.js';
 import { FlightLayer, altColorCss } from './layers/flights.js';
 import { AirportLayer } from './layers/airports.js';
+import { ShipLayer } from './layers/ships.js';
+import { PortLayer } from './layers/ports.js';
+import { shipStatus, ais, CATEGORIES } from './ships/providers.js';
 import { status as flightStatus, proxy as flightProxy, setProxy, savedProxy } from './flights/providers.js';
 import { uiIcon, COLORS } from './icons.js';
 import { log } from './log.js';
@@ -24,11 +26,12 @@ async function boot() {
   const say = async (t, ms = 180) => { out.textContent += t + '\n'; await sleep(ms); };
   const fast = prefs.get('booted', false);
   const d = fast ? 40 : 200;
-  await say('> OSINT//GLOBUS v0.2', d);
+  await say('> OSINT//GLOBUS v0.3', d);
   await say('> Initialisiere Kernel ............ OK', d);
   await say('> Lade 3D-Globus ................... OK', d);
   await say('> Verbinde Satellitenbilder ........ OK', d);
   await say('> Verbinde ADS-B-Empfängernetze .... OK', d);
+  await say('> Verbinde AIS-Schiffsfunk ......... OK', d);
   await say('> Scanne öffentliche Kameranetze ...', d);
   return async () => {
     await say('> ZUGRIFF GEWÄHRT', fast ? 200 : 600);
@@ -90,6 +93,43 @@ function renderFlightPanel(fl) {
   }
 }
 
+function renderShipPanel(sh) {
+  const box = $('#ship-status');
+  const via = ais.base ? `${ais.base.replace(/^https?:\/\//, '')} ${ais.key ? '✓' : '(ohne AIS-Schlüssel)'}` : 'Worker nicht erreichbar';
+  box.innerHTML = `<div class="small muted">WELTWEIT: <b class="hl">${via}</b></div>`;
+  for (const [id, s] of Object.entries(shipStatus)) {
+    const row = document.createElement('div');
+    row.className = 'source';
+    const st = s.state === 'ok' ? 'ok' : s.state === 'error' ? 'error' : 'stale';
+    row.title = s.error ? `Letzter Fehler: ${s.error}` : s.last ? `Letzte Daten: ${new Date(s.last).toLocaleTimeString('de-DE')}` : 'Noch keine Daten';
+    row.innerHTML = `<span class="dot ${st}"></span><span></span><span class="muted">${(s.count || 0).toLocaleString('de-DE')}</span>`;
+    row.children[1].textContent = s.label;
+    row.onclick = () => window.open(s.home, '_blank', 'noopener');
+    row.dataset.id = id;
+    box.append(row);
+  }
+}
+
+function wireShipFilters(sh) {
+  const el = $('#sh-moving');
+  el.checked = prefs.get('sh.movingOnly', false);
+  sh.filters.movingOnly = el.checked;
+  el.onchange = () => { sh.setFilter('movingOnly', el.checked); prefs.set('sh.movingOnly', el.checked); };
+  sh.filters.hidden = new Set(prefs.get('sh.hidden', []));
+  const legend = $('#ship-legend');
+  const draw = () => {
+    legend.innerHTML = '';
+    for (const [k, c] of Object.entries(CATEGORIES)) {
+      const span = document.createElement('span');
+      span.className = sh.filters.hidden.has(k) ? 'off' : '';
+      span.innerHTML = `<b style="color:${c.color}">■</b> ${c.label}`;
+      span.onclick = () => { sh.toggleCategory(k); prefs.set('sh.hidden', [...sh.filters.hidden]); draw(); };
+      legend.append(span);
+    }
+  };
+  draw();
+}
+
 function wireFlightFilters(fl) {
   const bind = (id, key, def, map = (v) => v) => {
     const el = $(id);
@@ -115,7 +155,7 @@ function wireFlightFilters(fl) {
     <div class="small"><span style="color:#ffcc00">■</span> Militär <span style="color:#ff3355">■</span> Notfall <span style="color:#6f8f78">■</span> Boden</div>`;
 }
 
-function wireSearch(globe, cams, fl, airports) {
+function wireSearch(globe, cams, fl, airports, ships, ports) {
   const input = $('#search');
   const ul = $('#search-results');
   const item = (html, onClick) => {
@@ -130,6 +170,12 @@ function wireSearch(globe, cams, fl, airports) {
     ul.innerHTML = '';
     for (const f of fl.search(input.value, 8)) {
       item(`✈ ${esc(f.cs || f.reg || f.hex.toUpperCase())} <span class="muted">${esc([f.reg, f.type].filter(Boolean).join(' · '))}</span>`, () => { fl.select(f.id); fl.centerOn(f.id); });
+    }
+    for (const v of ships.search(input.value, 8)) {
+      item(`⛴ ${esc(v.name || v.mmsi)} <span class="muted">${esc(['MMSI ' + v.mmsi, v.destination && '→ ' + v.destination].filter(Boolean).join(' · '))}</span>`, () => { ships.select(v.id); ships.centerOn(v.id); });
+    }
+    for (const p of ports.search(input.value, 5)) {
+      item(`⚓ ${esc(p.name)} <span class="muted">${esc([p.locode, p.country].filter(Boolean).join(' · '))}</span>`, () => { globe.flyTo(p.lon, p.lat, 12000); ports.open(p); });
     }
     for (const a of airports.search(input.value, 6)) {
       item(`⌂ ${esc(a.name)} <span class="muted">${esc(a.iata || a.icao)} · ${esc(a.city)}</span>`, () => { globe.flyTo(a.lon, a.lat, 60000); airports.open(a); });
@@ -247,20 +293,24 @@ function startClock() {
   const cams = new CameraLayer();
   const flights = new FlightLayer();
   const airports = new AirportLayer(flights);
-  const layers = [cams, flights, airports, new ComingSoonLayer('ships', 'SCHIFFE', 'ship')];
+  const ships = new ShipLayer();
+  const ports = new PortLayer(ships);
+  const layers = [cams, flights, airports, ships, ports];
   layers.forEach((l) => globe.addLayer(l));
-  Object.assign(window.osint, { flights, airports });
-  const refresh = () => { renderLayers(layers); renderSources(cams); renderFlightPanel(flights); };
+  Object.assign(window.osint, { flights, airports, ships, ports });
+  const refresh = () => { renderLayers(layers); renderSources(cams); renderFlightPanel(flights); renderShipPanel(ships); };
   layers.forEach((l) => l.onChange(refresh));
   refresh();
 
   wireView(globe);
-  wireSearch(globe, cams, flights, airports);
+  wireSearch(globe, cams, flights, airports, ships, ports);
   wireFlightFilters(flights);
+  wireShipFilters(ships);
   wireAddCam(globe, cams);
 
-  log('System bereit. Klick auf ein Kamera-Symbol öffnet den Livestream, Klick auf ein Flugzeug zeigt Flugdaten.');
+  log('System bereit. Klick auf ein Kamera-Symbol öffnet den Livestream, Klick auf ein Flugzeug oder Schiff zeigt dessen Daten.');
   airports.load();
+  ports.load();
   await cams.load();
   log(`${cams.cams.length.toLocaleString('de-DE')} Kameras auf dem Globus.`);
   window.osint.cams = cams;

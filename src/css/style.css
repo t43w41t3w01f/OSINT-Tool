@@ -211,3 +211,13 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
 .proxy-row input { font-size: 11px; padding: 3px 5px; }
 .proxy-row { margin: 4px 0 6px; }
 .proxy-row .btn { flex: 0 0 auto; padding: 2px 8px; }
+
+/* ---------- Schiffe ---------- */
+#ship-status .hl { color: var(--g); font-weight: normal; }
+#ship-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 4px 0 2px; }
+#ship-legend span { cursor: pointer; user-select: none; }
+#ship-legend span.off { opacity: 0.35; text-decoration: line-through; }
+.info-win .ship-head { padding: 8px 10px 6px; border-bottom: 1px solid var(--g-dark); }
+.info-win .ship-head .tag { display: inline-block; border: 1px solid; font-size: 10px; padding: 0 5px; margin-right: 6px; letter-spacing: 1px; }
+.info-win .ship-head .dest b { font-size: 16px; letter-spacing: 1px; text-shadow: 0 0 8px var(--g-glow); }
+.info-win .stats { padding: 0 10px 4px; }

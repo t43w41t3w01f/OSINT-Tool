@@ -24,7 +24,7 @@
 
   <!-- Kopfzeile -->
   <header id="topbar">
-    <div class="brand">◢ OSINT<span class="blink">//</span>GLOBUS <span class="ver">v0.2</span></div>
+    <div class="brand">◢ OSINT<span class="blink">//</span>GLOBUS <span class="ver">v0.3</span></div>
     <div class="stat"><span class="k">ZIEL</span> <span id="cursor-pos">--.----° --.----°</span></div>
     <div class="stat"><span class="k">HÖHE</span> <span id="cam-alt">----</span></div>
     <div class="stat"><span class="k">UTC</span> <span id="clock">--:--:--</span></div>
@@ -48,12 +48,17 @@
       <label class="check"><input type="checkbox" id="fl-emg"> Nur Notfälle (Squawk 7500/7600/7700)</label>
       <div id="fl-legend"></div>
 
+      <div class="term-title sub">[ SCHIFFSVERKEHR ]</div>
+      <div id="ship-status"></div>
+      <label class="check"><input type="checkbox" id="sh-moving"> Nur Schiffe in Fahrt</label>
+      <div id="ship-legend" class="small" title="Klick blendet eine Schiffsart ein/aus"></div>
+
       <div class="term-title sub">[ QUELLEN ]</div>
       <div id="source-list"></div>
       <div class="muted small" id="data-age"></div>
 
       <div class="term-title sub">[ SUCHE ]</div>
-      <input id="search" type="text" placeholder="&gt; Ort, Kamera, Flug, Flughafen..." autocomplete="off" spellcheck="false">
+      <input id="search" type="text" placeholder="&gt; Ort, Kamera, Flug, Schiff, Hafen..." autocomplete="off" spellcheck="false">
       <ul id="search-results"></ul>
 
       <div class="term-title sub">[ ANSICHT ]</div>

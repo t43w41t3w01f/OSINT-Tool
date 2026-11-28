@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prüft die freien Flugdaten-Dienste so, wie der Browser sie nutzt (inkl. CORS-Freigabe für GitHub Pages).
+// Prüft die freien Flug- und Schiffsdaten-Dienste so, wie der Browser sie nutzt (inkl. CORS-Freigabe für GitHub Pages).
 // Läuft im GitHub-Workflow und schreibt eine Tabelle in die Zusammenfassung. Schlägt nie fehl.
 import { appendFile } from 'node:fs/promises';
 
@@ -18,6 +18,8 @@ const CHECKS = [
   ['adsbdb – Route', 'GET', 'https://api.adsbdb.com/v0/callsign/DLH400'],
   ['adsbdb – Flugzeug', 'GET', 'https://api.adsbdb.com/v0/aircraft/3C6444'],
   ['planespotters – Foto', 'GET', 'https://api.planespotters.net/pub/photos/hex/3C6444'],
+  ['Digitraffic – Schiffe Ostsee (Änderungen)', 'GET', `https://meri.digitraffic.fi/api/ais/v1/locations?from=${Date.now() - 60000}`],
+  ['Digitraffic – Schiffs-Stammdaten', 'GET', `https://meri.digitraffic.fi/api/ais/v1/vessels?from=${Date.now() - 600000}`],
   ['adsb.lol – Routen (POST)', 'POST', 'https://api.adsb.lol/api/0/routeset', { planes: [{ callsign: 'DLH400', lat: 50.03, lng: 8.57 }] }],
 ];
 
@@ -39,7 +41,7 @@ for (const [name, method, url, body] of CHECKS) {
     const text = await res.text();
     try {
       const j = JSON.parse(text);
-      const n = (j.ac || j.aircraft || j.states || j.photos || (Array.isArray(j) ? j : null))?.length;
+      const n = (j.ac || j.aircraft || j.states || j.photos || j.features || (Array.isArray(j) ? j : null))?.length;
       r.info = `${n ?? ''} ${Object.keys(Array.isArray(j) ? j[0] || {} : j).slice(0, 6).join(',')}`.trim();
     } catch { r.info = text.slice(0, 60).replace(/\s+/g, ' '); }
     const rl = ['x-rate-limit-remaining', 'x-ratelimit-remaining'].map((h) => res.headers.get(h)).find(Boolean);

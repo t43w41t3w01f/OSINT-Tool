@@ -7,6 +7,7 @@
   "scripts": {
     "update": "node scripts/update-cameras.mjs",
     "update:airports": "node scripts/update-airports.mjs",
+    "update:ports": "node scripts/update-ports.mjs",
     "check:apis": "node scripts/check-apis.mjs",
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && node scripts/serve.mjs",
