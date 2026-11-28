@@ -49,6 +49,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash -c "$CHAIN"
+      - name: Kameras, Satelliten und Seite alle 6 Stunden erneuern
+        # GitHub startet in diesem Repo keine Zeitpläne – darum stößt die Flugdaten-Kette pages.yml an.
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="$GITHUB_REPOSITORY"
+          busy=0
+          for st in in_progress queued pending waiting requested; do
+            c=$(gh api "repos/$R/actions/workflows/pages.yml/runs?status=$st&branch=main&per_page=1" -q .total_count) || exit 0
+            busy=$((busy + c))
+          done
+          if [ "$busy" -gt 0 ]; then echo "Seiten-Lauf läuft schon"; exit 0; fi
+          last=$(gh api "repos/$R/actions/workflows/pages.yml/runs?status=success&branch=main&per_page=10" \
+            -q '[.workflow_runs[] | select(.event != "pull_request")][0].created_at // ""') || exit 0
+          age=999999
+          [ -n "$last" ] && age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+          echo "Letzter erfolgreicher Seiten-Lauf vor $((age / 60)) min"
+          if [ "$age" -gt $((6 * 3600)) ]; then
+            gh workflow run pages.yml -R "$R" --ref main && echo "Seiten-Lauf angestoßen"
+          fi
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |

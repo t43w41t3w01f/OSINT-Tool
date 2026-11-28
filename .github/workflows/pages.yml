@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    - cron: '17 */6 * * *'   # alle 6 Stunden neue Kameraliste
+    - cron: '17 */6 * * *'   # alle 6 Stunden neue Kameraliste (startet in diesem Repo nicht – flights.yml stößt den Lauf an)
   workflow_dispatch:
 
 permissions:
@@ -68,7 +68,7 @@ jobs:
           node -e 'const d=require("/tmp/flights.json");console.log(`### Flugdaten-Schnappschuss: ${d.count} Flugzeuge (${(require("fs").statSync("/tmp/flights.json").size/1e6).toFixed(2)} MB)\n\n\`\`\`\n${JSON.stringify(d.sources,null,1)}\n\`\`\``)' | tee -a "$GITHUB_STEP_SUMMARY"
       - run: npm run build
       - name: Kamera-Weiterleitung prüfen (echte Kameras)
-        if: github.event_name != 'schedule'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         continue-on-error: true
         timeout-minutes: 8
         run: |
