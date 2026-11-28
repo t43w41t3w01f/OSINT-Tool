@@ -1,4 +1,4 @@
-// Kamera-Weiterleitung (gemeinsam für Cloudflare-Worker und lokalen Server).
+// Kamera-Weiterleitung des lokalen Servers (scripts/serve.mjs, start.cmd).
 //
 // Wozu: Viele öffentliche Kameras lassen sich im Browser nicht direkt abspielen, weil
 //  - HLS-Livestreams keine CORS-Freigabe senden (hls.js darf sie dann nicht laden),
@@ -10,7 +10,6 @@
 //  - nur GET, nur Hosts, die in der veröffentlichten Kameraliste vorkommen,
 //  - nur Bild-, Video- und HLS-Inhalte, keine Webseiten, Größenlimit.
 
-export const CAMERA_LIST_URL = 'https://t43w41t3w01f.github.io/OSINT-Tool/data/cameras.json';
 const MAX_BYTES = 15 * 1024 * 1024;
 const LIST_TTL_MS = 60 * 60 * 1000;
 const UA = 'Mozilla/5.0 (compatible; osint-globus/0.3; +https://github.com/t43w41t3w01f/OSINT-Tool)';
@@ -73,9 +72,9 @@ export function rewritePlaylist(body, playlistUrl, selfBase, viaHost) {
  * Bearbeitet eine Anfrage an …/cam?url=<Ziel>[&via=<Host der Playlist>].
  * @param {Request} request
  * @param {{ listUrl?: string, selfBase: string, fetchList?: () => Promise<Response> }} opts
- *   selfBase = öffentliche Adresse dieser Route; fetchList = eigener Abruf der Kameraliste (z. B. Worker-Assets)
+ *   selfBase = öffentliche Adresse dieser Route; fetchList = optional eigener Abruf der Kameraliste
  */
-export async function handleCam(request, { listUrl = CAMERA_LIST_URL, selfBase, fetchList }) {
+export async function handleCam(request, { listUrl, selfBase, fetchList }) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (request.method !== 'GET' && request.method !== 'HEAD') return text(405, 'nur GET');
   const params = new URL(request.url).searchParams;

@@ -208,9 +208,6 @@ dialog form > *:not(.term-title) { margin-left: 12px; margin-right: 12px; }
 .info-win ul.near li { display: flex; gap: 6px; align-items: baseline; font-size: 12px; padding: 2px 0; border-bottom: 1px solid rgba(0, 61, 24, 0.6); cursor: pointer; }
 .info-win ul.near li:hover { background: rgba(0, 255, 102, 0.08); }
 .info-win ul.near li .r { margin-left: auto; white-space: nowrap; font-size: 11px; }
-.proxy-row input { font-size: 11px; padding: 3px 5px; }
-.proxy-row { margin: 4px 0 6px; }
-.proxy-row .btn { flex: 0 0 auto; padding: 2px 8px; }
 
 /* ---------- Zähler Flugdaten-Schnappschuss ---------- */
 #fl-clock { position: fixed; right: 10px; bottom: 10px; z-index: 10; padding: 4px 8px 6px; font-size: 11px; min-width: 170px; text-align: right; }

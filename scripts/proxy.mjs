@@ -1,4 +1,4 @@
-// Gemeinsame Regeln für die Daten-Weiterleitung (lokaler Server und Cloudflare-Worker).
+// Gemeinsame Regeln für die Daten-Weiterleitung (lokaler Server).
 // Viele freie Flugdaten-Dienste erlauben keine Abrufe direkt aus fremden Webseiten (CORS).
 // Die Weiterleitung holt die Daten serverseitig und gibt sie mit CORS-Freigabe zurück.
 // Nur die hier gelisteten Hosts sind erlaubt – kein offener Proxy.

@@ -54,7 +54,7 @@ for (const [name, method, url, body] of CHECKS) {
 }
 
 const md = [
-  `### Flugdaten-Dienste ${PROXY ? `über Weiterleitung ${PROXY.includes('localhost') ? '(serve.mjs)' : '(Worker)'}` : `direkt (Origin ${ORIGIN})`}`, '',
+  `### Flugdaten-Dienste ${PROXY ? 'über Weiterleitung (serve.mjs)' : `direkt (Origin ${ORIGIN})`}`, '',
   '| Dienst | HTTP | CORS | Preflight | ms | Info |', '|---|---|---|---|---|---|',
   ...rows.map((r) => `| ${r.name} | ${r.status} | ${r.cors} | ${r.preflight} | ${r.ms} | ${String(r.info).replace(/\|/g, '/')} |`),
 ].join('\n');
