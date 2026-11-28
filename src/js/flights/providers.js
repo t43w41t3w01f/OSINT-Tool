@@ -64,14 +64,10 @@ export async function detectProxy() {
       return r.ok && (await r.json()).ok === true;
     } catch { return false; }
   };
-<<<<<<< HEAD
-  if (custom && (await tryPing(custom))) Object.assign(proxy, { base: custom, kind: 'custom' });
-=======
   // Immer unter /proxy ansprechen: Auf einem Worker mit statischen Dateien würde die Wurzel "/" sonst
   // von index.html beantwortet, bevor der Worker-Code läuft.
   const customBase = custom ? custom.replace(/\/proxy$/, '') + '/proxy' : '';
   if (customBase && (await tryPing(customBase))) Object.assign(proxy, { base: customBase, kind: 'custom' });
->>>>>>> origin/main
   else if (await tryPing(new URL('proxy', location.href).href.replace(/\/$/, ''))) Object.assign(proxy, { base: new URL('proxy', location.href).href, kind: 'local' });
   else Object.assign(proxy, { base: null, kind: custom ? 'custom-failed' : 'none' });
   return proxy;

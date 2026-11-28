@@ -7,10 +7,6 @@ Frei dreh- und zoombar bis auf Straßenebene, komplett kostenlos und ohne eigene
 |---|---|
 | 📷 Öffentliche Kameras | ✅ Meilenstein 1 |
 | ✈️ Flugzeuge in Echtzeit + Flughäfen | ✅ Meilenstein 2 |
-<<<<<<< HEAD
-| 🚢 Schiffe in Echtzeit | ⏳ danach |
-=======
->>>>>>> origin/main
 
 ## Benutzen
 
@@ -111,11 +107,7 @@ Manuell auslösen: *Actions → Kameras aktualisieren & Seite veröffentlichen �
 ```
 src/            Oberfläche (HTML/CSS/JS, keine Build-Tools nötig)
   js/globe.js       3D-Globus (CesiumJS, Esri-Satellitenbilder, ohne Token)
-<<<<<<< HEAD
-  js/layers/        Datenebenen; base.js enthält MovingLayer für Flugzeuge/Schiffe
-=======
   js/layers/        Datenebenen; base.js enthält MovingLayer für bewegte Objekte (Flugzeuge)
->>>>>>> origin/main
   js/layers/flights.js   Flugzeug-Ebene mit Abruf-Planer (Sichtbereich → Kacheln → Anbieter)
   js/layers/airports.js  Flughäfen
   js/flights/       Anbieter (providers.js), Zusatzinfos (lookup.js), Infofenster (window.js)
