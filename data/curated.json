@@ -1,0 +1,14 @@
+{
+  "_hinweis": "Hier eigene, offiziell öffentliche Kameras eintragen. type: youtube (url = YouTube-Link oder Video-ID), hls (.m3u8), mp4, image (Standbild-URL), link (öffnet extern). Wird bei jedem Update übernommen.",
+  "_beispiel": {
+    "id": "cur-beispiel",
+    "name": "Beispiel · Hafen-Webcam",
+    "lat": 53.5459,
+    "lon": 9.9663,
+    "country": "DE",
+    "type": "youtube",
+    "url": "https://www.youtube.com/watch?v=VIDEO_ID",
+    "page": "https://www.youtube.com/watch?v=VIDEO_ID"
+  },
+  "cameras": []
+}

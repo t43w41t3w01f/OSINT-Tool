@@ -1,0 +1,234 @@
+// Schwebende Terminal-Fenster mit Livestream-Player.
+/* global Hls */
+import { log } from './log.js';
+
+const MAX_WINDOWS = 6;
+const wins = new Map(); // cam.id → Fensterobjekt
+let zTop = 40;
+let cascade = 0;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const bust = (url) => url + (url.includes('?') ? '&' : '?') + '_=' + Date.now();
+
+export function youtubeEmbed(url) {
+  const s = String(url).trim();
+  let m = s.match(/(?:youtu\.be\/|v=|\/embed\/|\/live\/|\/shorts\/)([\w-]{11})/);
+  if (m) return `https://www.youtube-nocookie.com/embed/${m[1]}?autoplay=1&mute=1&playsinline=1`;
+  if (/^[\w-]{11}$/.test(s)) return `https://www.youtube-nocookie.com/embed/${s}?autoplay=1&mute=1&playsinline=1`;
+  m = s.match(/channel[=/](UC[\w-]{22})/);
+  if (m) return `https://www.youtube-nocookie.com/embed/live_stream?channel=${m[1]}&autoplay=1&mute=1`;
+  return null;
+}
+
+/** Erkennt den Typ einer frei eingegebenen URL. */
+export function guessType(url) {
+  if (youtubeEmbed(url)) return 'youtube';
+  if (/\.m3u8(\?|$)/i.test(url)) return 'hls';
+  if (/\.(mp4|webm)(\?|$)/i.test(url)) return 'mp4';
+  if (/\.(jpe?g|png|gif|webp)(\?|$)/i.test(url) || /\/image(\?|$)/i.test(url)) return 'image';
+  return 'link';
+}
+
+export function openCamera(cam, layer) {
+  if (wins.has(cam.id)) { focus(wins.get(cam.id)); return; }
+  if (wins.size >= MAX_WINDOWS) {
+    const oldest = wins.values().next().value;
+    oldest.close();
+  }
+  const w = createWindow(cam, layer);
+  wins.set(cam.id, w);
+  focus(w);
+  startStream(w, cam);
+}
+
+function focus(w) {
+  document.querySelectorAll('.win.focused').forEach((e) => e.classList.remove('focused'));
+  w.el.classList.add('focused');
+  w.el.style.zIndex = ++zTop;
+}
+
+function createWindow(cam, layer) {
+  const el = document.createElement('div');
+  el.className = 'win term';
+  const off = (cascade++ % 6) * 28;
+  const width = Math.min(480, innerWidth - 16);
+  el.style.width = width + 'px';
+  el.style.left = Math.max(8, innerWidth - width - 20 - off) + 'px';
+  el.style.top = 44 + off + 'px';
+  const srcLabel = layer.sources[cam.source]?.label || cam.source;
+  const page = cam.page || cam.url;
+  el.innerHTML = `
+    <div class="term-title">
+      <span class="t">▶ ${esc(cam.name)}</span>
+      <span class="btns">
+        <button class="icon-btn" data-a="fly" title="Zum Standort fliegen">◎</button>
+        <button class="icon-btn" data-a="ext" title="Extern öffnen">↗</button>
+        ${cam.source === 'user' ? '<button class="icon-btn" data-a="del" title="Eigene Kamera löschen">⌫</button>' : ''}
+        <button class="icon-btn" data-a="close" title="Schließen">✕</button>
+      </span>
+    </div>
+    <div class="stage"><div class="msg">VERBINDUNG WIRD AUFGEBAUT<span class="blink">_</span></div></div>
+    <div class="meta">
+      <span>QUELLE <b>${esc(srcLabel)}</b></span>
+      <span>POS <b>${cam.lat.toFixed(4)}, ${cam.lon.toFixed(4)}</b></span>
+      <span>STATUS <b class="st">…</b></span>
+      <span><a href="${esc(page)}" target="_blank" rel="noopener noreferrer">Quelle öffnen ↗</a></span>
+    </div>`;
+  document.getElementById('windows').append(el);
+
+  const w = {
+    el, cam,
+    stage: el.querySelector('.stage'),
+    status: el.querySelector('.st'),
+    timers: [],
+    cleanup: [],
+    close() {
+      this.timers.forEach(clearInterval);
+      this.cleanup.forEach((f) => { try { f(); } catch { /* egal */ } });
+      el.remove();
+      wins.delete(cam.id);
+    },
+  };
+
+  el.addEventListener('pointerdown', () => focus(w));
+  el.querySelector('[data-a=close]').onclick = () => w.close();
+  el.querySelector('[data-a=ext]').onclick = () => window.open(page, '_blank', 'noopener');
+  el.querySelector('[data-a=fly]').onclick = () => layer.globe.flyTo(cam.lon, cam.lat, 1200);
+  const del = el.querySelector('[data-a=del]');
+  if (del) del.onclick = () => { w.close(); layer.removeUserCam(cam.id); };
+  makeDraggable(el, el.querySelector('.term-title'));
+  return w;
+}
+
+function makeDraggable(el, handle) {
+  let sx, sy, ox, oy;
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    sx = e.clientX; sy = e.clientY; ox = el.offsetLeft; oy = el.offsetTop;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      el.style.left = Math.min(innerWidth - 60, Math.max(-el.offsetWidth + 80, ox + ev.clientX - sx)) + 'px';
+      el.style.top = Math.min(innerHeight - 30, Math.max(0, oy + ev.clientY - sy)) + 'px';
+    };
+    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  });
+}
+
+// ------------------------------------------------------------ Streams
+
+function setStatus(w, text) { w.status.textContent = text; }
+
+function fail(w, reason) {
+  const page = w.cam.page || w.cam.url;
+  w.stage.innerHTML = `<div class="msg">⚠ ${esc(reason)}<br><br>
+    <a class="btn" href="${esc(page)}" target="_blank" rel="noopener noreferrer">EXTERN ÖFFNEN ↗</a></div>`;
+  setStatus(w, 'OFFLINE');
+  log(`Kamera ${w.cam.name}: ${reason}`, 'warn');
+}
+
+function startStream(w, cam) {
+  const rec = '<div class="rec">● LIVE</div>';
+  switch (cam.type) {
+    case 'image': return playImage(w, cam.url, cam.refresh || 30, rec);
+    case 'sg-lta': return playSingapore(w, cam, rec);
+    case 'mp4': return playMp4(w, cam, rec);
+    case 'hls': return playHls(w, cam, rec);
+    case 'youtube': return playYoutube(w, cam, rec);
+    default:
+      w.stage.innerHTML = `<div class="msg">Diese Kamera erlaubt keine Einbettung.<br>Sie öffnet sich beim Betreiber.<br><br>
+        <a class="btn" href="${esc(cam.page || cam.url)}" target="_blank" rel="noopener noreferrer">EXTERN ÖFFNEN ↗</a></div>`;
+      setStatus(w, 'EXTERN');
+  }
+}
+
+function playImage(w, url, refreshSec, overlay = '') {
+  const img = new Image();
+  img.alt = w.cam.name;
+  img.referrerPolicy = 'no-referrer';
+  let loaded = false;
+  img.onload = () => {
+    if (!loaded) { w.stage.innerHTML = overlay; w.stage.prepend(img); loaded = true; }
+    setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle ${refreshSec}s`);
+  };
+  img.onerror = () => { if (!loaded) fail(w, 'Bild nicht erreichbar (Kamera offline oder blockiert).'); };
+  img.src = bust(url);
+  w.timers.push(setInterval(() => (img.src = bust(url)), Math.max(2, refreshSec) * 1000));
+}
+
+async function playSingapore(w, cam, overlay) {
+  const resolve = async () => {
+    const r = await fetch('https://api.data.gov.sg/v1/transport/traffic-images');
+    const d = await r.json();
+    const c = d.items?.[0]?.cameras?.find((x) => String(x.camera_id) === String(cam.url));
+    if (!c) throw new Error('Kamera nicht in der aktuellen Liste');
+    return c.image;
+  };
+  try {
+    const url = await resolve();
+    const img = new Image();
+    img.onload = () => setStatus(w, `BILD ${new Date().toLocaleTimeString('de-DE')} · alle 60s`);
+    img.onerror = () => fail(w, 'Bild nicht erreichbar.');
+    img.src = url;
+    w.stage.innerHTML = overlay;
+    w.stage.prepend(img);
+    w.timers.push(setInterval(async () => { try { img.src = await resolve(); } catch { /* nächster Versuch */ } }, 60000));
+  } catch (e) {
+    fail(w, `Singapur-API: ${e.message}`);
+  }
+}
+
+function playMp4(w, cam, overlay) {
+  const v = document.createElement('video');
+  Object.assign(v, { autoplay: true, muted: true, loop: true, playsInline: true, controls: true });
+  v.src = bust(cam.url);
+  v.onloadeddata = () => setStatus(w, `VIDEO ${new Date().toLocaleTimeString('de-DE')}`);
+  v.onerror = () => {
+    if (cam.still) { w.stage.innerHTML = ''; playImage(w, cam.still, cam.refresh || 60, overlay); }
+    else fail(w, 'Video nicht abspielbar.');
+  };
+  w.stage.innerHTML = overlay;
+  w.stage.prepend(v);
+  // Clips werden beim Betreiber regelmäßig erneuert
+  w.timers.push(setInterval(() => { v.src = bust(cam.url); v.play().catch(() => {}); }, (cam.refresh || 60) * 1000));
+}
+
+function playHls(w, cam, overlay) {
+  const v = document.createElement('video');
+  Object.assign(v, { autoplay: true, muted: true, playsInline: true, controls: true });
+  w.stage.innerHTML = overlay;
+  w.stage.prepend(v);
+  const fallback = (why) => {
+    log(`HLS-Stream blockiert (${why}) – zeige Standbild`, 'warn');
+    if (cam.still) { w.stage.innerHTML = ''; playImage(w, cam.still, 60, '<div class="rec" style="color:#ffcc00">◉ STANDBILD</div>'); }
+    else fail(w, 'Livestream lässt sich nicht einbetten.');
+  };
+  v.onplaying = () => setStatus(w, 'LIVESTREAM');
+  if (window.Hls && Hls.isSupported()) {
+    const hls = new Hls({ lowLatencyMode: true, maxBufferLength: 10 });
+    hls.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) { hls.destroy(); fallback(d.details); } });
+    hls.loadSource(cam.url);
+    hls.attachMedia(v);
+    w.cleanup.push(() => hls.destroy());
+  } else if (v.canPlayType('application/vnd.apple.mpegurl')) {
+    v.src = cam.url;
+    v.onerror = () => fallback('native');
+  } else {
+    fallback('kein HLS-Support');
+  }
+  v.play().catch(() => {});
+}
+
+function playYoutube(w, cam, overlay) {
+  const src = youtubeEmbed(cam.url);
+  if (!src) return fail(w, 'YouTube-Link nicht erkannt.');
+  const f = document.createElement('iframe');
+  f.src = src;
+  f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  f.referrerPolicy = 'strict-origin-when-cross-origin';
+  f.allowFullscreen = true;
+  w.stage.innerHTML = overlay;
+  w.stage.prepend(f);
+  setStatus(w, 'YOUTUBE LIVE');
+}
